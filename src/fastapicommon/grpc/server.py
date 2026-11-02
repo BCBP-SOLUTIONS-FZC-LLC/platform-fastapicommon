@@ -103,9 +103,57 @@ def _sanitized_status(method: str, exc: Exception, context: Any, service: str) -
     return grpc.StatusCode.INTERNAL, MSG_INTERNAL
 
 
+class _StatusRecordingContext:
+    """A context that cannot report its status (``grpc.aio``'s sync-handler context has
+    ``set_code`` / ``abort`` but no ``code()`` / ``details()``), with the status the handler sets
+    or aborts with recorded on the way through. Without it, a sync handler's deliberate
+    ``context.abort`` on a ``grpc.aio`` server was logged and counted as an unclassified panic."""
+
+    def __init__(self, context: Any) -> None:
+        self._context = context
+        self._code: Any = None
+        self._details: str | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._context, name)
+
+    def code(self) -> Any:
+        return self._code
+
+    def details(self) -> str | None:
+        return self._details
+
+    def set_code(self, code: Any) -> None:
+        self._code = code
+        self._context.set_code(code)
+
+    def set_details(self, details: str) -> None:
+        self._details = details
+        self._context.set_details(details)
+
+    def abort(self, code: Any, details: str = "", *args: Any, **kwargs: Any) -> Any:
+        self._code, self._details = code, details
+        return self._context.abort(code, details, *args, **kwargs)
+
+
+def _observable(context: Any) -> Any:
+    """``context``, or a :class:`_StatusRecordingContext` over it when it can abort but cannot
+    report the status it ends with."""
+    can_report = callable(getattr(context, "code", None))
+    can_abort = callable(getattr(context, "abort", None))
+    return context if can_report or not can_abort else _StatusRecordingContext(context)
+
+
 def _sanitize(method: str, exc: Exception, context: Any, service: str) -> None:
     """Abort with :func:`_sanitized_status` (raises); returns only when ``context`` cannot
-    abort, and then the caller re-raises."""
+    abort, and then the caller re-raises.
+
+    A ``grpc.aio.AbortError`` is the handler's own abort on a ``grpc.aio`` server: its status
+    is already on the wire, so it is re-raised untouched. Aborting again would raise
+    ``UsageError("Abort was already called!")`` and, from a sync handler, block its worker
+    thread on the event loop, forever once the server has stopped."""
+    if isinstance(exc, grpc.aio.AbortError):
+        return
     code, details = _sanitized_status(method, exc, context, service)
     abort = getattr(context, "abort", None)
     if callable(abort):
@@ -377,7 +425,8 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
 
         original_behavior = handler.unary_unary
 
-        def wrapped_behavior(request: Any, context: grpc.ServicerContext) -> Any:
+        def wrapped_behavior(request: Any, servicer_context: grpc.ServicerContext) -> Any:
+            context = _observable(servicer_context)
             rpc = _UnaryRpc(method, context)
             response: Any = None
             try:
@@ -423,20 +472,26 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
             "request_deserializer": handler.request_deserializer,
             "response_serializer": handler.response_serializer,
         }
+
+        def streaming(behavior: Callable[[Any, Any], Any], iterates: bool) -> Callable[..., Any]:
+            def run(request: Any, servicer_context: Any) -> Any:
+                ctx = _observable(servicer_context)
+                result = guard(ctx, lambda: behavior(request, ctx))
+                return guard_iter(ctx, result) if iterates else result
+
+            return run
+
         if handler.unary_stream:
-            us = handler.unary_stream
             return grpc.unary_stream_rpc_method_handler(
-                lambda req, ctx: guard_iter(ctx, guard(ctx, lambda: us(req, ctx))), **kw
+                streaming(handler.unary_stream, iterates=True), **kw
             )
         if handler.stream_unary:
-            su = handler.stream_unary
             return grpc.stream_unary_rpc_method_handler(
-                lambda reqs, ctx: guard(ctx, lambda: su(reqs, ctx)), **kw
+                streaming(handler.stream_unary, iterates=False), **kw
             )
         if handler.stream_stream:
-            ss = handler.stream_stream
             return grpc.stream_stream_rpc_method_handler(
-                lambda reqs, ctx: guard_iter(ctx, guard(ctx, lambda: ss(reqs, ctx))), **kw
+                streaming(handler.stream_stream, iterates=True), **kw
             )
         return handler  # pragma: no cover - grpc handlers always have one arity set
 

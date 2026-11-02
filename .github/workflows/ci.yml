@@ -16,7 +16,7 @@
 # runnable demonstration, not the library.
 #
 # validate-test runs the full suite + coverage gate (the required check
-# "Validate / Test / test"), plus the Python 3.11/3.13/3.14 matrix and the
+# "Validate / Test / test"), plus the Python 3.13/3.14/3.15 matrix and the
 # lowest-direct-dependencies job, and gates trivy/smoke/interop/push
 # (correctness). validate-quality ("Validate / Quality / quality") gates push
 # only (style + lint + types + docs + vuln + supply chain + packaging).

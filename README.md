@@ -3,7 +3,7 @@
 The platform's shared **FastAPI and gRPC middleware library** for Python services: the transport-layer system of record for how every Python service in the platform correlates requests, traces, logs, emits metrics, trusts gateway identity, builds tenant context, answers errors and checks roles. It is the Python port of [`platform-gincommon`](https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-gincommon) and implements the same contracts — the same `platform_*` metrics, OpenTelemetry spans, Zap-layout log lines and RFC 9457 error bodies — so Go and Python services read identically in Prometheus, Tempo, Loki and to API clients. It also implements the **Enterprise Platform Observability Standard** for Python: gincommon's metric registry, vendored byte for byte, the collectors built from it, and `fastapicommon-metricslint`.
 
 **Repository:** [github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon](https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon)
-**Package:** `pip install platform-fastapicommon` (import `fastapicommon`) · Python ≥ 3.11 (tested on 3.11, 3.13, 3.14) · **never deployed** — consumers import the package; `examples/` is a reference service whose image exists only for CI smoke tests
+**Package:** `pip install platform-fastapicommon` (import `fastapicommon`) · Python ≥ 3.12 (tested on 3.12, 3.13, 3.14 and 3.15) · **never deployed** — consumers import the package; `examples/` is a reference service whose image exists only for CI smoke tests
 **Design:** a framework-free core (`context`, `auth.validation`, `config`, `problem`) under FastAPI / gRPC / OpenTelemetry adapters and one composition function, `create_platform_app()` ([ARCHITECTURE.md](ARCHITECTURE.md), [LLD](docs/lld/platform-fastapicommon-lld.md)). The observability contract is [`docs/observability/`](docs/observability/README.md) with the generated [metric inventory](docs/observability/metric-registry.md); the registry is **gincommon's** (`src/fastapicommon/metrics/registry.json`, parity-checked in CI). Every HTTP error is an [RFC 9457](docs/problem-details.md) problem (`application/problem+json`) identical to gincommon `v2.1.0`'s, including RFC 9457 §3.2 extension members.
 
 ---
@@ -221,11 +221,11 @@ Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.m
 ### 1. Prerequisites
 
 ```bash
-pip install "platform-fastapicommon==0.4.1"          # or [grpc] for the gRPC interceptors
-# uv: uv add "platform-fastapicommon[grpc]==0.4.1"
+pip install "platform-fastapicommon==0.5.0"          # or [grpc] for the gRPC interceptors
+# uv: uv add "platform-fastapicommon[grpc]==0.5.0"
 ```
 
-Python 3.11+. Pin an exact version — never unpinned in production, especially while `0.y.z` ([VERSIONING.md](VERSIONING.md#consume-a-release)). The PyPI distribution name is `platform-fastapicommon`; the import name is `fastapicommon` (`fastapicommon` alone was rejected by PyPI as too similar to an unrelated package). Requests must arrive through the trusted API gateway, which authenticates the caller and injects `x-user-id` / `x-tenant-id` / `x-tenant-roles`; the service must not be reachable around the gateway.
+Python 3.12+. Pin an exact version — never unpinned in production, especially while `0.y.z` ([VERSIONING.md](VERSIONING.md#consume-a-release)). The PyPI distribution name is `platform-fastapicommon`; the import name is `fastapicommon` (`fastapicommon` alone was rejected by PyPI as too similar to an unrelated package). Requests must arrive through the trusted API gateway, which authenticates the caller and injects `x-user-id` / `x-tenant-id` / `x-tenant-roles`; the service must not be reachable around the gateway.
 
 ### 2. HTTP service
 
@@ -460,7 +460,7 @@ Full list: CHANGELOG `[0.3.0]`; concept mapping from Go: [docs/MigrationGuide.md
 
 ### Prerequisites
 
-- Python 3.11+ and [`uv`](https://docs.astral.sh/uv/) (`brew install uv`) — `uv.lock` pins every dependency
+- Python 3.12+ and [`uv`](https://docs.astral.sh/uv/) (`brew install uv`) — `uv.lock` pins every dependency
 - Docker — only for the image tests (`make test-e2e`, `make smoke-test`), the optional observability stack (`make docker-up`) and, without a local `promtool`, `make metrics-lint`'s rule tests
 - A platform-gincommon checkout next to this repo for `make gincommon-parity` (`GINCOMMON_DIR`, default `../../platform-gincommon`)
 
@@ -630,7 +630,7 @@ Full list with the invariants each pins: [LLD §14.5](docs/lld/platform-fastapic
 
 ### Coverage
 
-`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 425 tests (388 unit, 31 integration, 6 e2e), with no `pragma: no cover` in `src/`. Keep new code at 100%: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.11 / 3.13 / 3.14 and with every runtime dependency at its floor (`lowest-deps.sh`).
+`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 425 tests (388 unit, 31 integration, 6 e2e), with no `pragma: no cover` in `src/`. Keep new code at 100%: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
 
 ---
 
@@ -722,7 +722,8 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 
 | Version | Status | `pip install` | Notes |
 |---|---|---|---|
-| **v0.4.1** | Current (2026-10-27) | `platform-fastapicommon==0.4.1` | Dependency and security patch (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1); no API change |
+| **v0.5.0** | Current (2026-11-03) | `platform-fastapicommon==0.5.0` | `bff` / `portal` registry domains (platform-gincommon `v2.3.0`); every dependency to latest (FastAPI 0.162.0, Starlette 1.10.0); **drops Python 3.11** (adds 3.15); otherwise additive — on Python ≥ 3.12, from `0.4.x` only the pin changes |
+| v0.4.1 | Superseded | `==0.4.1` | Dependency and security patch (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1); no API change |
 | v0.4.0 | Superseded | `==0.4.0` | platform-gincommon `v2.1.0` alignment: RFC 9457 extension members; additive — from `0.3.x` only the pin changes |
 | v0.3.0 | Superseded | `==0.3.0` | platform-gincommon `v2.0.0` alignment; breaking — follow [Upgrading to 0.3.0](#10-upgrading-to-030). First signed release (`SHA256SUMS`, Cosign) |
 | v0.2.0 | Superseded | `==0.2.0` | Predates release signing and `SHA256SUMS` |
@@ -751,7 +752,7 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 Six workflow files, ported from platform-gincommon; shell logic lives in `.github/scripts/` (shellcheck-clean); every third-party action is pinned to a full commit SHA.
 
 - **`ci.yml`** — orchestrator (push / PR to `main`): `detect changes` (documentation-only changes skip the build and test jobs, which still report) → `validate-test` ∥ `validate-quality` ∥ `build-image` (Hadolint, `.dockerignore` check, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix fails; SARIF; CycloneDX SBOM) and `smoke` (image ≤ 170 MB uncompressed, startup failure on an invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, pip absent, then `tests/e2e` against the image) → `interop` (platform-interop-tests) → `pr-summary` (one updated PR comment) → `push` (main only: image to GHCR, Cosign sign + verify).
-- **`validate-test.yml`** (reusable) — unit + integration with coverage on 3.12, the coverage gate (**≥ 90%**), the same suites on 3.11 / 3.13 / 3.14, and `lowest direct dependencies` (every runtime dependency at its floor).
+- **`validate-test.yml`** (reusable) — unit + integration with coverage on 3.12, the coverage gate (**≥ 90%**), the same suites on 3.13 / 3.14 / 3.15, and `lowest direct dependencies` (every runtime dependency at its floor).
 - **`validate-quality.yml`** (reusable) — lock check, `uv pip check`, HTML-entity guard on workflows, ruff format + black, ruff, mypy `--strict`, `make metrics-lint`, **gincommon parity** (at `GINCOMMON_REF`), diagram sync, CI script tests, pip-audit, digest-pinned `FROM` lines, `make build`.
 - **`docs.yml`** — diagram sync on documentation-only changes.
 - **`changelog-check.yml`** — PRs touching `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt` or the `Dockerfile` must update `CHANGELOG.md` (Dependabot exempt).

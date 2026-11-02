@@ -4,7 +4,7 @@ This is an internal shared library for BCBP Solutions platform services. This gu
 
 ## Prerequisites
 
-- Python 3.11+ (matches `requires-python` in `pyproject.toml`)
+- Python 3.12+ (matches `requires-python` in `pyproject.toml`)
 - [`uv`](https://docs.astral.sh/uv/) (`brew install uv`) — manages the venv and `uv.lock`; `make` does not install it
 - Docker — for `tests/e2e`, `make smoke-test`, the local observability stack and, without a local `promtool`, the rule tests in `make metrics-lint`
 - A platform-gincommon checkout next to this repository for `make gincommon-parity` (`GINCOMMON_DIR`, default `../../platform-gincommon`)

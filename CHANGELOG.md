@@ -7,9 +7,25 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-03
+
+> **Versioning:** this release is **0.5.0**, a MINOR that **drops Python 3.11** (allowed pre-1.0; [VERSIONING.md § Recorded exceptions](./VERSIONING.md#recorded-exceptions)). Everything else is additive: the registry accepts two new `domain` values (`bff`, `portal`) from platform-gincommon `v2.3.0`, Python 3.15 is supported, every dependency is locked to its latest version, and a sync gRPC handler's own abort on a `grpc.aio` server is no longer counted as a panic. A service already on Python ≥ 3.12 upgrades from `0.4.x` by changing only the pin.
+
 ### Security
 
 - **Locked `virtualenv` 21.14.12 → 21.15.2**, fixing GHSA-cx6f-vjhg-g3cc (Bash activator leaves `--prompt` unescaped in `PS1`; Dependabot alert #14, high). `uv.lock` only; a development tool, not a runtime dependency.
+
+### Changed (breaking)
+
+- **Python 3.11 is no longer supported: `requires-python = ">=3.12"`.** pip and uv will not install `0.5.0` on 3.11; a 3.11 service stays on `0.4.1` until it moves to Python ≥ 3.12. The 3.11 trove classifier and CI job are removed; ruff / black / mypy now target 3.12, and `metrics/api.py`'s private `_register` uses PEP 695 type-parameter syntax. No public API change.
+
+### Added
+
+- **Python 3.15** trove classifier and CI job (`Validate / Test / python 3.15`). The CI matrix is now 3.13 / 3.14 / 3.15, beside the required 3.12 `test` job. Verified locally on 3.15.0b4: 433 passed, 4 skipped, the same as on 3.12 – 3.14.
+
+### Fixed
+
+- **`AsyncContextServerInterceptor`: a sync handler's own `context.abort` is no longer reported as a panic.** On a `grpc.aio` server a sync handler's context has no `code()` / `details()`, so the wrapper took the handler's `AbortError` for an unclassified exception: it logged `unclassified error`, logged the request at ERROR as `Unknown`, counted `5xx` / `server_error`, `platform_grpc_panics_total` and `platform_unclassified_errors_total`, and aborted a second time (grpc logged `UsageError`). The client always received the right status. From the worker thread that second abort could also block forever once the server's event loop had stopped, hanging process exit. The wrapper now records the status a sync handler sets or aborts with, and re-raises its `AbortError` without aborting again, as the async path already did. A sync handler's `set_code` / `set_details` before raising is now honoured too (the client got `INTERNAL` before). Threaded `grpc.server` behaviour is unchanged.
 
 ### Changed
 
@@ -767,7 +783,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.2.0...v0.3.0

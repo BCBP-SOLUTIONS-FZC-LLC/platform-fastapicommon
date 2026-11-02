@@ -32,7 +32,6 @@ are added when they are collected, so ``.labels(...)`` takes only the metric's o
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from typing import TypeVar
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram
 from prometheus_client.metrics_core import Metric
@@ -199,10 +198,7 @@ def _shared_entry(name: str, metric_type: str) -> MetricSpec:
     return default_registry().shared_metric(name, metric_type, identity.domain)
 
 
-_M = TypeVar("_M", Counter, Gauge, Histogram)
-
-
-def _register(metric: _M, registry: CollectorRegistry | None) -> _M:
+def _register[M: (Counter, Gauge, Histogram)](metric: M, registry: CollectorRegistry | None) -> M:
     target = registry if registry is not None else metrics_registry()
     target.register(IdentityLabeled(metric))
     return metric

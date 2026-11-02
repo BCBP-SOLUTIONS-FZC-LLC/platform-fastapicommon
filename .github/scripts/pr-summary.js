@@ -24,7 +24,7 @@ const coveragePct = needs['validate-test']?.outputs?.pct;
 const COVERAGE_LABEL = 'Coverage ≥ 90%';
 
 const rows = [
-  ['Tests (unit · integration) · Python 3.11–3.14 · lowest deps',                   'validate-test'],
+  ['Tests (unit · integration) · Python 3.12–3.15 · lowest deps',                   'validate-test'],
   [COVERAGE_LABEL,                                                                   'validate-test'],
   ['Code quality (lock · ruff format · black · ruff · mypy --strict · observability standard · gincommon parity · docs · pip-audit · build)', 'validate-quality'],
   ['Example service image build + Dockerfile lint',                                  'build-image'],

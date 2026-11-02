@@ -6,9 +6,9 @@
 |---|---|
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-fastapicommon` (shared FastAPI HTTP + gRPC transport and observability library; the Python port of `platform-gincommon`) |
-| Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.11`; CI tests 3.11, 3.12, 3.13 and 3.14, plus every runtime dependency at its floor |
-| Status | **`0.4.1` released 2026-10-27** (patch; PR #47): dependency updates (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1) and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
-| Previous release | `0.4.0` (2026-10-22) |
+| Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.12`; CI tests 3.12, 3.13, 3.14 and 3.15, plus every runtime dependency at its floor |
+| Status | **`0.5.0` released 2026-11-03** (MINOR; PR #50, #59, #60): drops Python 3.11 (`requires-python >= 3.12`) and adds 3.15; `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
+| Previous release | `0.4.1` (2026-10-27) |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)); the registry is gincommon's, vendored byte for byte |
 | Reference design | [`platform-gincommon` LLD](../../../../platform-gincommon/docs/lld/platform-gincommon-lld.md) — this library implements the same contracts in Python; where they differ, §16 records why |
 | Sibling designs | `platform-gincommon` (Go original, registry owner), `platform-pgcommon-py` (Python DB library: same RFC 9457 trace-id rules), `platform-eventcommon` (Python messaging), `platform-interop-tests` (cross-language checks) |
@@ -19,6 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.7 | 2026-11-03 | **`0.5.0` released** (MINOR, PR #50, #59, #60): Python 3.11 dropped, 3.15 added (`requires-python >= 3.12`, §5.1); `bff` / `portal` added to the registry's `domain` vocabulary (platform-gincommon `v2.3.0`); Dependabot #51 – #58 consolidated and every locked dependency upgraded (§3.1 locked versions refreshed); `virtualenv` GHSA-cx6f-vjhg-g3cc; interop pinned to platform-interop-tests#9 (pair 4). No behaviour change for existing domains. Sync gRPC handlers on `grpc.aio`: their own abort is recorded as sent, never re-aborted (CONC-6). **OQ-20** opened: grpc.aio loses a sync streaming handler's mid-stream abort (upstream). |
 | 1.6 | 2026-10-27 | **`0.4.1` released** (patch, PR #47): Dependabot bumps #39 – #46 consolidated (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1, `astral-sh/uv` 0.13.5, CI actions), `filelock` 4.2.4 and `setuptools` 84.2.1 for pip-audit. No behaviour change. |
 | 1.5 | 2026-10-22 | **`0.4.0` released** (additive, PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. Version bumped, CHANGELOG `[0.4.0]` dated; status and supported-release tables updated. |
 | 1.4 | 2026-10-17 | **`0.3.0` released.** Version bumped, CHANGELOG `[0.3.0]` dated, OQ-14 resolved; status and supported-release tables updated. |
@@ -31,6 +32,7 @@ Library history this LLD covers (CHANGELOG):
 
 | Version | Date | Summary |
 |---|---|---|
+| `0.5.0` | 2026-11-03 | Python ≥ 3.12 (3.11 dropped, 3.15 added); gincommon `v2.3.0` registry: `bff` and `portal` domains; dependencies to latest |
 | `0.4.1` | 2026-10-27 | Dependency and security patch; no API change |
 | `0.4.0` | 2026-10-22 | gincommon `v2.1.0` alignment: RFC 9457 extension members |
 | `0.3.0` | 2026-10-17 | gincommon `v2.0.0` alignment: Zap log contract, library-owned spans, `OTEL_*` configuration, vendored registry + `metricslint` port, `platform_unclassified_errors_total`, `grpc.aio` interceptor, pure-ASGI middleware, CI/CD port, validated identity and correlation ids on gRPC and HTTP |
@@ -206,15 +208,15 @@ platform-fastapicommon/
 
 | Package | Floor (`pyproject.toml`) | Locked (`uv.lock`, tested) | Notes |
 |---|---|---|---|
-| `fastapi` | `>=0.115.10` | 0.143.3 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
-| `starlette` | `>=0.46` | 1.8.0 | below 0.46 a post-start exception reaches handlers wrapped in an `ExceptionGroup` |
-| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.1 / 2.16.0 | |
+| `fastapi` | `>=0.115.10` | 0.162.0 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
+| `starlette` | `>=0.46` | 1.10.0 | below 0.46 a post-start exception reaches handlers wrapped in an `ExceptionGroup` |
+| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.2 / 2.16.2 | |
 | `structlog` | `>=24.1` | 26.1.0 | only public API is used (no `structlog._frames`) |
 | `prometheus-client` | `>=0.20` | 0.26.0 | |
 | `httpx` | `>=0.27` | 0.28.1 | outbound propagation client |
-| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.45.1 | the OTLP exporter pulls `grpcio` in |
-| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.66b1 | below 0.49b0 imports `pkg_resources` |
-| extra `grpc`: `grpcio` | `>=1.62` | 1.84.0 | `fastapicommon.grpc` needs it; never imported by the top-level package |
+| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.45.2 | the OTLP exporter pulls `grpcio` in |
+| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.66b2 | below 0.49b0 imports `pkg_resources` |
+| extra `grpc`: `grpcio` | `>=1.62` | 1.85.1 | `fastapicommon.grpc` needs it; never imported by the top-level package |
 | extra `examples`: `uvicorn` | `>=0.29` | 0.54.0 | plain uvicorn (not `[standard]`) for the image; the dev group keeps `[standard]` for `make run` |
 
 The `lowest-deps` CI job installs every runtime dependency at its floor and runs unit + integration. The build backend is pinned with hashes in `build-constraints.txt`.
@@ -347,7 +349,7 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 - **Misconfiguration fails at startup.** `create_platform_app` and `ContextServerInterceptor(settings)` raise `ValueError` on a missing or unknown domain, an invalid service label or an environment outside the vocabulary — never per request.
 - **Nothing observability-related fails a request.** A failing metric, logger or exporter is suppressed on the request path (FAIL-1).
 - **Errors to clients are fixed sentences** (§17). Exception messages go nowhere: not to clients, logs or spans.
-- **Python ≥ 3.11.** `BaseExceptionGroup` and `asyncio.Task.cancelling()` are used.
+- **Python ≥ 3.12** (since `0.5.0`; 3.11 is no longer supported). `BaseExceptionGroup` and `asyncio.Task.cancelling()` are used.
 
 ### 5.2 Ordering rules
 
@@ -884,7 +886,7 @@ sequenceDiagram
 | CONC-3 | The delegating tracer caches the SDK tracer per provider and resolves the current one per call — safe across concurrent swaps |
 | CONC-4 | The sampler and rate-limit tables are lock-protected and bounded |
 | CONC-5 | `TimeoutMiddleware` runs the app as a child task and cancels it on timeout; its own cancellation is propagated, never swallowed |
-| CONC-6 | A sync gRPC handler on a `grpc.aio` server runs in the migration thread pool with a sync context; async handlers on the event loop |
+| CONC-6 | A sync gRPC handler on a `grpc.aio` server runs in the migration thread pool with a sync context; async handlers on the event loop. The sync context has no `code()` / `details()`: the wrapper records the status the handler sets or aborts with, and re-raises a handler's own `grpc.aio.AbortError` without aborting again (a second abort blocks the worker thread on the loop, forever once it has stopped). grpc.aio itself loses a sync *stream's* mid-stream abort about one call in five (grpcio 1.80 – 1.85, with or without the interceptor; OQ-20) |
 
 Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, failing and timed-out mixed) — 0 context mismatches, in-flight gauges back to 0 (§21).
 
@@ -1085,7 +1087,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`,
 
 - SemVer over each subpackage's `__all__` ([VERSIONING.md](../../VERSIONING.md)); while `0.y.z`, a MINOR may break. `api-compat` (griffe) fails a release that may not break when the public API breaks.
 - `release_guard.py`: the package version equals the tag; `verify-changelog-entry.sh`: a dated `## [X.Y.Z]` section exists; `verify-release-tag.sh`: the tag is at the checked-out commit and reachable from `origin/main`.
-- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.11/3.13/3.14 matrix, validate-quality incl. gincommon parity and pip-audit, Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
+- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.13/3.14/3.15 matrix, validate-quality incl. gincommon parity and pip-audit, Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
 
 ---
 
@@ -1196,6 +1198,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`,
 | OQ-17 | **HTTP timeout is cooperative.** It cancels the handler task; a sync handler running in a worker thread keeps running after the 503, and a response that has started is not cut off | Library maintainers | Accepted (ARCHITECTURE.md caveat) |
 | OQ-18 | **A raising readiness check** answers `/ready` with an unclassified 500 instead of 503 `not_ready` | Library maintainers | Open |
 | OQ-19 | **No import-linter layer contract** (gincommon checks its package graph; pgcommon-py runs `arch-lint`); the graph in §3.2 is observed, with lazy-import cycles | Library maintainers | Deferred |
+| OQ-20 | **grpc.aio loses a sync streaming handler's mid-stream abort (upstream grpcio bug).** On a `grpc.aio` server, a sync (`def`) `unary_stream` / `stream_stream` handler that yields and then calls `context.abort(...)` leaves the client waiting forever in about one call in five: it receives the messages already yielded but never the status. Reproduced with a bare `grpc.aio.server` and **no** interceptor at the same rate as with `AsyncContextServerInterceptor` (60 calls each: grpcio 1.85.1 12 / 60, 1.84.0 11 / 60, 1.80.0 14 / 60 on CPython 3.14, macOS), so it is not caused by this library. Async (`async def`) streaming handlers, sync unary handlers and the threaded `grpc.server` are not affected. **Mitigation:** write streaming handlers on a `grpc.aio` server as `async def`, or serve sync handlers from a threaded `grpc.server`; clients should always set a deadline so a lost status ends as `DEADLINE_EXCEEDED`, not a hang. The interceptor's own part, never aborting a handler's abort a second time, is pinned by `test_sync_wrapper_never_aborts_twice`; there is no end-to-end test of this path because it would inherit the upstream flake (CONC-6). **Next:** report upstream with the reproduction, and re-run it on every grpcio bump | Library maintainers | Open (upstream) |
 
 ---
 
