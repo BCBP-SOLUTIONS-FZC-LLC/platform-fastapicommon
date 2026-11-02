@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Security
+
+- **Locked `virtualenv` 21.14.12 → 21.15.2**, fixing GHSA-cx6f-vjhg-g3cc (Bash activator leaves `--prompt` unescaped in `PS1`; Dependabot alert #14, high). `uv.lock` only; a development tool, not a runtime dependency.
+
 ### Changed
 
 - **Registry: `bff` and `portal` added to the approved `domain` label vocabulary** (`src/fastapicommon/metrics/registry.json`, re-vendored byte for byte from platform-gincommon v2.3.0). `bff` is for Backend-for-Frontend services (gincommon #49); `portal` is the page domain of a web shell that fronts several business domains (the frontend SDK's design, §D1). Services can set `OBSERVABILITY_DOMAIN=bff` or `portal` without a startup `ValueError`. `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`; CI's gincommon parity check now compares with `GINCOMMON_REF: v2.3.0`.
