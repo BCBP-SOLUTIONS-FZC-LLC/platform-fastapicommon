@@ -419,13 +419,14 @@ jobs:
     # interop.yml still checks out its own harness and the sibling repos at
     # main, by design. Bump together with release.yml (and with the other
     # libraries' pins).
-    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@9bd44ca774dcba7a0fddda63ddccd63752074a14 # main as of 2026-10-15 (platform-interop-tests#5: pgcommon 0.3 checks — pg-migrate, pg-metrics, GUCSet rules — and the live events checks)
+    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@93e348183692fc684c6fbe719679d79ac28e291a # main as of 2026-10-30 (platform-interop-tests#9: pair 4, frontend SDK ts-probe; checks out platform-reactcommon)
     with:
-      # This repo's own PR/branch ref; the other five default to their main branch (see
+      # This repo's own PR/branch ref; the other six default to their main branch (see
       # platform-interop-tests/README.md for why).
       platform_fastapicommon_ref: ${{ github.head_ref || github.ref_name }}
     secrets:
-      # Requires a secret with read access across all six libraries. This org uses
+      # Requires a secret with read access across all seven libraries (platform-reactcommon
+      # too, since pair 4). This org uses
       # GO_PRIVATE_TOKEN (already defined) for that; interop.yml's own input is
       # still named `gh_private_token` per its workflow_call contract.
       gh_private_token: ${{ secrets.GO_PRIVATE_TOKEN }}

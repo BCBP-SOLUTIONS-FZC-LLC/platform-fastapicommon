@@ -445,7 +445,7 @@ jobs:
     # Pinned to a commit (the repo has no tags) so the job definition that
     # receives GO_PRIVATE_TOKEN cannot change under a release. The harness itself (run_interop.sh, sibling repos) is still
     # checked out at main by interop.yml, by design. Bump together with ci.yml.
-    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@9bd44ca774dcba7a0fddda63ddccd63752074a14 # main as of 2026-10-15 (platform-interop-tests#5: pgcommon 0.3 checks — pg-migrate, pg-metrics, GUCSet rules — and the live events checks)
+    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@93e348183692fc684c6fbe719679d79ac28e291a # main as of 2026-10-30 (platform-interop-tests#9: pair 4, frontend SDK ts-probe; checks out platform-reactcommon)
     with:
       platform_fastapicommon_ref: ${{ github.event.inputs.tag || github.ref_name }}
     secrets:
