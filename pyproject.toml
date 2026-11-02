@@ -82,6 +82,8 @@ packages = ["src/fastapicommon"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# pytest-asyncio >= 1.4.1 warns when unset; "function" is its default, so nothing changes.
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: exercises multiple modules wired together (e.g. create_platform_app()); no Docker/external services required, unlike platform-pgcommon-py's same-named marker",
     "e2e: builds and runs the real Docker image, makes real HTTP calls against it. Requires Docker; skipped automatically if the docker CLI isn't on PATH.",

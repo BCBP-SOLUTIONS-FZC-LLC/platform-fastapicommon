@@ -7,9 +7,14 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Security
+
+- **Locked `virtualenv` 21.14.12 → 21.15.2**, fixing GHSA-cx6f-vjhg-g3cc (Bash activator leaves `--prompt` unescaped in `PS1`; Dependabot alert #14, high). `uv.lock` only; a development tool, not a runtime dependency.
+
 ### Changed
 
 - **Registry: `bff` and `portal` added to the approved `domain` label vocabulary** (`src/fastapicommon/metrics/registry.json`, re-vendored byte for byte from platform-gincommon v2.3.0). `bff` is for Backend-for-Frontend services (gincommon #49); `portal` is the page domain of a web shell that fronts several business domains (the frontend SDK's design, §D1). Services can set `OBSERVABILITY_DOMAIN=bff` or `portal` without a startup `ValueError`. `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`; CI's gincommon parity check now compares with `GINCOMMON_REF: v2.3.0`.
+- **Dependencies (all locked to latest, `uv lock --upgrade`):** runtime `fastapi` 0.156.4 → 0.162.0, `starlette` 1.9.0 → 1.10.0, `pydantic` 2.14.1 → 2.14.2, `pydantic-settings` 2.16.1 → 2.16.2, `anyio` 4.15.1 → 4.16.0, OpenTelemetry 1.45.1 → 1.45.2 / 0.66b1 → 0.66b2, `googleapis-common-protos` 1.75.5 → 1.76.0, `wrapt` 2.5.1 → 2.5.2, `importlib-metadata` 9.0.1 → 10.1.0, `certifi` 2026.10.23; `grpc` extra `grpcio` 1.84.0 → 1.85.1; dev `grpcio-tools` 1.85.1, `ruff` 0.17.3 (and its pre-commit rev), `pytest` 9.2.0, `pytest-asyncio` 1.4.1.post1, `mypy` 2.4.1, `coverage` 7.17.0, `griffe` 2.4.1, `filelock` 4.2.7 and other transitive tools; build backend `hatchling` 1.32.4 → 1.33.0 (`build-constraints.txt`); example image and CI `uv` 0.13.5 / 0.13.1 → 0.13.6 (CI now matches the Dockerfile again); CI actions `astral-sh/setup-uv` 10.3.1 → 10.3.3 and `docker/login-action` 4.6.0 → 4.7.0. No `pyproject.toml` floor changes; pytest sets `asyncio_default_fixture_loop_scope = "function"` (its default) to silence pytest-asyncio 1.4.1's deprecation warning. Consolidates Dependabot #51 – #58. CI and release pin `platform-interop-tests`' `interop.yml` to `93e3481` (#9), which checks out `platform-reactcommon` for pair 4 (the frontend SDK ts-probe); the old pin ran the new harness without the SDK and failed.
 
 ## [0.4.1] - 2026-10-27
 
