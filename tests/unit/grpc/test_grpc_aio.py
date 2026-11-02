@@ -95,6 +95,12 @@ def _sync_aborted(request: bytes, context: grpc.ServicerContext) -> bytes:
     return b""  # pragma: no cover
 
 
+def _sync_invalid(request: bytes, context: grpc.ServicerContext) -> bytes:
+    context.set_code(grpc.StatusCode.INVALID_ARGUMENT)
+    context.set_details("Bid amount must be positive.")
+    raise ValueError(SECRET)
+
+
 async def _slow(request: bytes, context: grpc.aio.ServicerContext) -> bytes:
     await asyncio.sleep(5)
     return b""  # pragma: no cover
@@ -117,6 +123,7 @@ async def channel() -> AsyncIterator[tuple[grpc.aio.Channel, CollectorRegistry]]
         "SyncWhoami": grpc.unary_unary_rpc_method_handler(_sync_whoami, _ident, _ident),
         "SyncStream": grpc.unary_stream_rpc_method_handler(_sync_stream, _ident, _ident),
         "SyncAborted": grpc.unary_unary_rpc_method_handler(_sync_aborted, _ident, _ident),
+        "SyncInvalid": grpc.unary_unary_rpc_method_handler(_sync_invalid, _ident, _ident),
         "Slow": grpc.unary_unary_rpc_method_handler(_slow, _ident, _ident),
     }
     server = grpc.aio.server(
@@ -351,6 +358,135 @@ async def test_sync_handlers_still_run_in_the_thread_pool(
         )
         == 1.0
     )
+
+
+async def test_sync_handler_abort_is_its_own_status_not_a_panic(
+    channel: tuple[grpc.aio.Channel, CollectorRegistry], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression: grpc.aio's sync-handler context has no code(), so a sync handler's own
+    context.abort was logged as an unclassified error, counted Unknown / 5xx and as a panic,
+    and aborted a second time (grpc logged UsageError; the worker thread could block forever
+    on a stopped event loop, hanging interpreter exit)."""
+    ch, registry = channel
+    with caplog.at_level(logging.INFO), pytest.raises(grpc.aio.AioRpcError) as err:
+        await ch.unary_unary("/test.Aio/SyncAborted")(b"")
+    assert err.value.code() == grpc.StatusCode.PERMISSION_DENIED
+    assert err.value.details() == "No."
+    labels = {"grpc_method": "/test.Aio/SyncAborted"}
+    await _until(
+        lambda: (
+            _value(
+                registry,
+                "platform_grpc_server_handled_total",
+                **labels,
+                grpc_code="PermissionDenied",
+                status_class="4xx",
+                error_class="client_error",
+            )
+            == 1.0
+        )
+    )
+    assert (
+        _value(
+            registry,
+            "platform_grpc_server_handled_total",
+            **labels,
+            grpc_code="PermissionDenied",
+            status_class="4xx",
+            error_class="client_error",
+        )
+        == 1.0
+    )
+    assert (
+        _value(registry, "platform_grpc_panics_total", grpc_method="/test.Aio/SyncAborted") == 0.0
+    )
+    assert _value(registry, "platform_unclassified_errors_total", transport="grpc") == 0.0
+    assert _grpc_errors(caplog) == []
+    assert not [
+        r
+        for r in caplog.records
+        if isinstance(r.msg, dict) and r.msg.get("event") == "unclassified error"
+    ]
+
+
+async def test_sync_handler_set_code_is_kept_and_the_message_is_not_sent(
+    channel: tuple[grpc.aio.Channel, CollectorRegistry], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regression: a sync handler's set_code / set_details on grpc.aio was invisible (no
+    code()), so the exception was unclassified and the client got INTERNAL."""
+    ch, registry = channel
+    with caplog.at_level(logging.INFO), pytest.raises(grpc.aio.AioRpcError) as err:
+        await ch.unary_unary("/test.Aio/SyncInvalid")(b"")
+    assert err.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+    assert err.value.details() == "Bid amount must be positive."
+    assert SECRET not in (err.value.details() or "")
+    await _until(
+        lambda: (
+            _value(
+                registry,
+                "platform_grpc_server_handled_total",
+                grpc_method="/test.Aio/SyncInvalid",
+                grpc_code="InvalidArgument",
+                status_class="4xx",
+                error_class="client_error",
+            )
+            == 1.0
+        )
+    )
+    assert _value(registry, "platform_unclassified_errors_total", transport="grpc") == 0.0
+    assert _grpc_errors(caplog) == []
+    _no_secret_logged(caplog)
+
+
+def test_sync_wrapper_never_aborts_twice(caplog: pytest.LogCaptureFixture) -> None:
+    """Regression: the sync wrappers (unary and streaming) re-aborted after the handler's own
+    grpc.aio abort, logging it as an unclassified error. From a worker thread that second abort
+    blocks on the event loop, forever once it has stopped, which hung interpreter exit. (Not
+    tested end to end for streams: grpc.aio itself loses a sync stream's mid-stream abort
+    about one call in five, with or without this interceptor, on grpcio 1.80 – 1.85.)"""
+    configure_logging("INFO")
+    calls: list[tuple[Any, str]] = []
+
+    class _SyncAioContext:  # grpc.aio's _SyncServicerContext: no code() / details()
+        def invocation_metadata(self) -> tuple[()]:
+            return ()
+
+        def time_remaining(self) -> None:
+            return None
+
+        def abort(self, code: Any, details: str) -> None:
+            calls.append((code, details))
+            raise grpc.aio.AbortError("Locally aborted.")
+
+    def unary(request: bytes, context: Any) -> bytes:
+        context.abort(grpc.StatusCode.NOT_FOUND, "Tender 7 was not found.")
+        return b""  # pragma: no cover
+
+    def stream(request: bytes, context: Any) -> Iterator[bytes]:
+        yield b"a"
+        context.abort(grpc.StatusCode.FAILED_PRECONDITION, "Tender is closed.")
+
+    sync = AsyncContextServerInterceptor()._sync
+    wrapped_unary = sync._wrap(
+        grpc.unary_unary_rpc_method_handler(unary, _ident, _ident), "/t.S/Unary"
+    )
+    wrapped_stream = sync._wrap(
+        grpc.unary_stream_rpc_method_handler(stream, _ident, _ident), "/t.S/Stream"
+    )
+    with caplog.at_level(logging.INFO):
+        with pytest.raises(grpc.aio.AbortError):
+            wrapped_unary.unary_unary(b"", _SyncAioContext())
+        with pytest.raises(grpc.aio.AbortError):
+            list(wrapped_stream.unary_stream(b"", _SyncAioContext()))
+    assert calls == [
+        (grpc.StatusCode.NOT_FOUND, "Tender 7 was not found."),
+        (grpc.StatusCode.FAILED_PRECONDITION, "Tender is closed."),
+    ]
+    assert not [
+        r
+        for r in caplog.records
+        if isinstance(r.msg, dict) and r.msg.get("event") == "unclassified error"
+    ]
 
 
 async def _until(predicate: Any, seconds: float = 3.0) -> None:

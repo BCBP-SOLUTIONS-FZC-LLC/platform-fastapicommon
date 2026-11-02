@@ -2,7 +2,7 @@
 
 ## 1. Local Development
 
-**Prerequisites:** Python ≥ 3.11, [uv](https://docs.astral.sh/uv/), Docker (e2e, smoke, local stack, `promtool` fallback). A platform-gincommon checkout at `../../platform-gincommon` (`GINCOMMON_DIR`) for `make gincommon-parity`; without it the parity tests skip. Optional: `hadolint`, `trivy`, `gh`, `cosign`.
+**Prerequisites:** Python ≥ 3.12, [uv](https://docs.astral.sh/uv/), Docker (e2e, smoke, local stack, `promtool` fallback). A platform-gincommon checkout at `../../platform-gincommon` (`GINCOMMON_DIR`) for `make gincommon-parity`; without it the parity tests skip. Optional: `hadolint`, `trivy`, `gh`, `cosign`.
 
 ```bash
 make setup        # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + pre-commit hook
@@ -23,7 +23,7 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 | Integration | `tests/integration/` (31, in-process) | `create_platform_app()` end to end: wiring and lifespans, signals for success / 404 / 500 / aborted / cancelled, 401 problems with audit entries, mounted routes, the library's own scrape against the registry |
 | E2E | `tests/e2e/` (6, Docker) | the built image over HTTP |
 | Smoke | `smoke-tests.sh` (CI `Smoke tests`, `make smoke-test`) | image ≤ 170 MB uncompressed, startup failure on invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, no pip |
-| Compatibility | CI | Python 3.11 / 3.13 / 3.14 matrix; `lowest-deps.sh` (every runtime dependency at its floor: FastAPI 0.115.10, Starlette 0.46); platform-interop-tests (`error_shape`: a Go and a Python 401 are the same problem) |
+| Compatibility | CI | Python 3.13 / 3.14 / 3.15 matrix (3.12 in the required `test` job); `lowest-deps.sh` (every runtime dependency at its floor: FastAPI 0.115.10, Starlette 0.46); platform-interop-tests (`error_shape`: a Go and a Python 401 are the same problem) |
 
 **Status (2026-10-17):** 425 tests (all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); no `pragma: no cover` in `src/`. Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
 
@@ -34,7 +34,7 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 Ported from platform-gincommon; job logic in `.github/scripts/*` (shellcheck-clean); every third-party action pinned by SHA.
 
 - **`ci.yml`** (PRs and pushes to `main`): `detect changes` (docs-only → gated jobs skip but report) → `validate-test` ∥ `validate-quality` ∥ `build-image` (Hadolint, `.dockerignore`, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix; SARIF; SBOM) and `smoke` → `interop` → `pr-summary` → `push` (main only; fingerprint-checked; Cosign sign + verify).
-- **`validate-test.yml`**: unit + integration with coverage on 3.12 and the ≥ 90% gate (`Validate / Test / test`); 3.11 / 3.13 / 3.14; `lowest direct dependencies`.
+- **`validate-test.yml`**: unit + integration with coverage on 3.12 and the ≥ 90% gate (`Validate / Test / test`); 3.13 / 3.14 / 3.15; `lowest direct dependencies`.
 - **`validate-quality.yml`** (`Validate / Quality / quality`): lock check, `uv pip check`, HTML-entity guard, ruff format + black, ruff, mypy `--strict`, `make metrics-lint`, **gincommon parity** at `GINCOMMON_REF` (needs `CI_REPO_READ_TOKEN`), diagram sync, CI-script tests, pip-audit, digest-pinned `FROM`, `make build`.
 - **`docs.yml`** (diagram sync on docs-only changes), **`changelog-check.yml`** (CHANGELOG required for `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt`, `Dockerfile`; Dependabot exempt), **`release.yml`**.
 

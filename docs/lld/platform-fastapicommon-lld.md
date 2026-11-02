@@ -6,8 +6,8 @@
 |---|---|
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-fastapicommon` (shared FastAPI HTTP + gRPC transport and observability library; the Python port of `platform-gincommon`) |
-| Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.11`; CI tests 3.11, 3.12, 3.13 and 3.14, plus every runtime dependency at its floor |
-| Status | **`0.5.0` released 2026-11-03** (additive; PR #50, #59): `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
+| Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.12`; CI tests 3.12, 3.13, 3.14 and 3.15, plus every runtime dependency at its floor |
+| Status | **`0.5.0` released 2026-11-03** (MINOR; PR #50, #59, #60): drops Python 3.11 (`requires-python >= 3.12`) and adds 3.15; `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
 | Previous release | `0.4.1` (2026-10-27) |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)); the registry is gincommon's, vendored byte for byte |
 | Reference design | [`platform-gincommon` LLD](../../../../platform-gincommon/docs/lld/platform-gincommon-lld.md) — this library implements the same contracts in Python; where they differ, §16 records why |
@@ -19,7 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
-| 1.7 | 2026-11-03 | **`0.5.0` released** (additive, PR #50, #59): `bff` / `portal` added to the registry's `domain` vocabulary (platform-gincommon `v2.3.0`); Dependabot #51 – #58 consolidated and every locked dependency upgraded (§3.1 locked versions refreshed); `virtualenv` GHSA-cx6f-vjhg-g3cc; interop pinned to platform-interop-tests#9 (pair 4). No behaviour change for existing domains. |
+| 1.7 | 2026-11-03 | **`0.5.0` released** (MINOR, PR #50, #59, #60): Python 3.11 dropped, 3.15 added (`requires-python >= 3.12`, §5.1); `bff` / `portal` added to the registry's `domain` vocabulary (platform-gincommon `v2.3.0`); Dependabot #51 – #58 consolidated and every locked dependency upgraded (§3.1 locked versions refreshed); `virtualenv` GHSA-cx6f-vjhg-g3cc; interop pinned to platform-interop-tests#9 (pair 4). No behaviour change for existing domains. |
 | 1.6 | 2026-10-27 | **`0.4.1` released** (patch, PR #47): Dependabot bumps #39 – #46 consolidated (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1, `astral-sh/uv` 0.13.5, CI actions), `filelock` 4.2.4 and `setuptools` 84.2.1 for pip-audit. No behaviour change. |
 | 1.5 | 2026-10-22 | **`0.4.0` released** (additive, PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. Version bumped, CHANGELOG `[0.4.0]` dated; status and supported-release tables updated. |
 | 1.4 | 2026-10-17 | **`0.3.0` released.** Version bumped, CHANGELOG `[0.3.0]` dated, OQ-14 resolved; status and supported-release tables updated. |
@@ -32,7 +32,7 @@ Library history this LLD covers (CHANGELOG):
 
 | Version | Date | Summary |
 |---|---|---|
-| `0.5.0` | 2026-11-03 | gincommon `v2.3.0` registry: `bff` and `portal` domains; dependencies to latest |
+| `0.5.0` | 2026-11-03 | Python ≥ 3.12 (3.11 dropped, 3.15 added); gincommon `v2.3.0` registry: `bff` and `portal` domains; dependencies to latest |
 | `0.4.1` | 2026-10-27 | Dependency and security patch; no API change |
 | `0.4.0` | 2026-10-22 | gincommon `v2.1.0` alignment: RFC 9457 extension members |
 | `0.3.0` | 2026-10-17 | gincommon `v2.0.0` alignment: Zap log contract, library-owned spans, `OTEL_*` configuration, vendored registry + `metricslint` port, `platform_unclassified_errors_total`, `grpc.aio` interceptor, pure-ASGI middleware, CI/CD port, validated identity and correlation ids on gRPC and HTTP |
@@ -349,7 +349,7 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 - **Misconfiguration fails at startup.** `create_platform_app` and `ContextServerInterceptor(settings)` raise `ValueError` on a missing or unknown domain, an invalid service label or an environment outside the vocabulary — never per request.
 - **Nothing observability-related fails a request.** A failing metric, logger or exporter is suppressed on the request path (FAIL-1).
 - **Errors to clients are fixed sentences** (§17). Exception messages go nowhere: not to clients, logs or spans.
-- **Python ≥ 3.11.** `BaseExceptionGroup` and `asyncio.Task.cancelling()` are used.
+- **Python ≥ 3.12** (since `0.5.0`; 3.11 is no longer supported). `BaseExceptionGroup` and `asyncio.Task.cancelling()` are used.
 
 ### 5.2 Ordering rules
 
@@ -886,7 +886,7 @@ sequenceDiagram
 | CONC-3 | The delegating tracer caches the SDK tracer per provider and resolves the current one per call — safe across concurrent swaps |
 | CONC-4 | The sampler and rate-limit tables are lock-protected and bounded |
 | CONC-5 | `TimeoutMiddleware` runs the app as a child task and cancels it on timeout; its own cancellation is propagated, never swallowed |
-| CONC-6 | A sync gRPC handler on a `grpc.aio` server runs in the migration thread pool with a sync context; async handlers on the event loop |
+| CONC-6 | A sync gRPC handler on a `grpc.aio` server runs in the migration thread pool with a sync context; async handlers on the event loop. The sync context has no `code()` / `details()`: the wrapper records the status the handler sets or aborts with, and re-raises a handler's own `grpc.aio.AbortError` without aborting again (a second abort blocks the worker thread on the loop, forever once it has stopped). grpc.aio itself loses a sync *stream's* mid-stream abort about one call in five (grpcio 1.80 – 1.85, with or without the interceptor) |
 
 Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, failing and timed-out mixed) — 0 context mismatches, in-flight gauges back to 0 (§21).
 
@@ -1087,7 +1087,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`,
 
 - SemVer over each subpackage's `__all__` ([VERSIONING.md](../../VERSIONING.md)); while `0.y.z`, a MINOR may break. `api-compat` (griffe) fails a release that may not break when the public API breaks.
 - `release_guard.py`: the package version equals the tag; `verify-changelog-entry.sh`: a dated `## [X.Y.Z]` section exists; `verify-release-tag.sh`: the tag is at the checked-out commit and reachable from `origin/main`.
-- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.11/3.13/3.14 matrix, validate-quality incl. gincommon parity and pip-audit, Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
+- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.13/3.14/3.15 matrix, validate-quality incl. gincommon parity and pip-audit, Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
 
 ---
 

@@ -1,7 +1,7 @@
 # Reusable workflow — test gate.
 # Unit + integration suites with coverage on Python 3.12 and the coverage gate
 # (≥ 90%) — the required check "Validate / Test / test" — plus, in parallel,
-# the same suites on the other supported Pythons (3.11, 3.13, 3.14) and on the
+# the same suites on the other supported Pythons (3.13, 3.14, 3.15) and on the
 # lowest version of every direct dependency pyproject.toml admits. tests/e2e
 # (the real Docker image over real HTTP) runs in ci.yml's smoke job, against
 # the very image trivy scans and push publishes.
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.11', '3.13', '3.14']
+        python-version: ['3.13', '3.14', '3.15']
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -33,14 +33,15 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 ### Recorded exceptions
 
 - **`0.3.0` ships the platform-gincommon `v2.0.0` alignment as a MINOR.** It requires `OBSERVABILITY_DOMAIN` and a vocabulary `APP_ENV` while metrics are on, removes the legacy metric names, moves logs to stderr in Zap's layout, exports traces to `localhost:4317` by default, changes every error body to RFC 9457, and makes repeated identity headers unauthenticated. This is allowed by the pre-1.0 rule above and no consumer had been deployed to any environment. It is still recorded here because each item would be a MAJOR after `1.0.0`. Do **not** let an unpinned install pull `0.3.0` into a service without following [Upgrading to 0.3.0](./README.md#10-upgrading-to-030) and `docs/observability/migration.md`.
+- **`0.5.0` drops Python 3.11 as a MINOR** (`requires-python >= 3.12`). Installers will not select `0.5.0` on 3.11, so a 3.11 service keeps resolving `0.4.1` and does not break, but it gets no `0.5.x` fixes until it moves to Python ≥ 3.12. After `1.0.0`, dropping a supported Python version would be a MAJOR.
 
 ## Supported releases
 
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
 | `0.5.x` | **Current** (from `v0.5.0`, 2026-11-03) | `platform-fastapicommon==0.5.0` | Active |
-| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.5.x` (additive) |
-| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.5.x` (additive) |
+| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.5.x` (Python ≥ 3.12; otherwise additive) |
+| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.5.x` (Python ≥ 3.12; otherwise additive) |
 | `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.5.x` |
 | `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.5.x` |
 
@@ -158,7 +159,7 @@ The files on PyPI are byte-identical to the release's wheel and sdist (`SHA256SU
 | `0.1.x`–`0.2.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14 | platform-gincommon `v1.x` wire contract |
 | `0.3.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.0.0` (registry, RFC 9457, logs, traces) |
 | `0.4.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.1.0` (adds RFC 9457 extension members) |
-| `0.5.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.3.0` (adds the `bff` and `portal` registry domains) |
+| `0.5.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.3.0` (adds the `bff` and `portal` registry domains) |
 
 Consumer services must run a Python version this package's `requires-python` allows. Raising the floor changes `requires-python` and the CI matrix together, and is a MAJOR-level change after `1.0.0`.
 

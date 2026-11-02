@@ -49,7 +49,7 @@ Diagrams for every flow are in [`ARCHITECTURE.md`](../ARCHITECTURE.md) (sources 
 3. On exception: a status the handler chose is kept (aio: `AbortError` passed through, no double abort); otherwise `unclassified error`, `platform_unclassified_errors_total{transport="grpc"}` +1, abort `INTERNAL "internal server error"`. A context that cannot abort → the original exception is re-raised and grpcio ends the RPC.
 4. aio deadline / client cancel → `DeadlineExceeded` / `Canceled`, never `OK`.
 5. `finish()`: metrics, `grpc_request`, context reset, span end — each guarded, so one failing step cannot leave context bound on a reused thread.
-6. **Streaming** (server, client, bidirectional): exception sanitizing only — no context, span or metrics (OQ-11). Sync handlers on an aio server keep running in its thread pool with the threaded wrapper.
+6. **Streaming** (server, client, bidirectional): exception sanitizing only — no context, span or metrics (OQ-11). Sync handlers on an aio server keep running in its thread pool with the threaded wrapper. Their context has no `code()` / `details()`, so the wrapper records the status the handler sets or aborts with (`_StatusRecordingContext`), and a handler's own `grpc.aio.AbortError` is re-raised without a second abort (its status is already sent; a second abort from the worker thread could block forever once the loop stopped).
 
 ## 8. Tracing Lifecycle
 
