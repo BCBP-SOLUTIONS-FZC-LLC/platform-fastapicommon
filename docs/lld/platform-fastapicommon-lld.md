@@ -7,8 +7,8 @@
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-fastapicommon` (shared FastAPI HTTP + gRPC transport and observability library; the Python port of `platform-gincommon`) |
 | Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.11`; CI tests 3.11, 3.12, 3.13 and 3.14, plus every runtime dependency at its floor |
-| Status | **`0.4.1` released 2026-10-27** (patch; PR #47): dependency updates (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1) and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
-| Previous release | `0.4.0` (2026-10-22) |
+| Status | **`0.5.0` released 2026-11-03** (additive; PR #50, #59): `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
+| Previous release | `0.4.1` (2026-10-27) |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)); the registry is gincommon's, vendored byte for byte |
 | Reference design | [`platform-gincommon` LLD](../../../../platform-gincommon/docs/lld/platform-gincommon-lld.md) — this library implements the same contracts in Python; where they differ, §16 records why |
 | Sibling designs | `platform-gincommon` (Go original, registry owner), `platform-pgcommon-py` (Python DB library: same RFC 9457 trace-id rules), `platform-eventcommon` (Python messaging), `platform-interop-tests` (cross-language checks) |
@@ -19,6 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.7 | 2026-11-03 | **`0.5.0` released** (additive, PR #50, #59): `bff` / `portal` added to the registry's `domain` vocabulary (platform-gincommon `v2.3.0`); Dependabot #51 – #58 consolidated and every locked dependency upgraded (§3.1 locked versions refreshed); `virtualenv` GHSA-cx6f-vjhg-g3cc; interop pinned to platform-interop-tests#9 (pair 4). No behaviour change for existing domains. |
 | 1.6 | 2026-10-27 | **`0.4.1` released** (patch, PR #47): Dependabot bumps #39 – #46 consolidated (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1, `astral-sh/uv` 0.13.5, CI actions), `filelock` 4.2.4 and `setuptools` 84.2.1 for pip-audit. No behaviour change. |
 | 1.5 | 2026-10-22 | **`0.4.0` released** (additive, PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. Version bumped, CHANGELOG `[0.4.0]` dated; status and supported-release tables updated. |
 | 1.4 | 2026-10-17 | **`0.3.0` released.** Version bumped, CHANGELOG `[0.3.0]` dated, OQ-14 resolved; status and supported-release tables updated. |
@@ -31,6 +32,7 @@ Library history this LLD covers (CHANGELOG):
 
 | Version | Date | Summary |
 |---|---|---|
+| `0.5.0` | 2026-11-03 | gincommon `v2.3.0` registry: `bff` and `portal` domains; dependencies to latest |
 | `0.4.1` | 2026-10-27 | Dependency and security patch; no API change |
 | `0.4.0` | 2026-10-22 | gincommon `v2.1.0` alignment: RFC 9457 extension members |
 | `0.3.0` | 2026-10-17 | gincommon `v2.0.0` alignment: Zap log contract, library-owned spans, `OTEL_*` configuration, vendored registry + `metricslint` port, `platform_unclassified_errors_total`, `grpc.aio` interceptor, pure-ASGI middleware, CI/CD port, validated identity and correlation ids on gRPC and HTTP |
@@ -206,15 +208,15 @@ platform-fastapicommon/
 
 | Package | Floor (`pyproject.toml`) | Locked (`uv.lock`, tested) | Notes |
 |---|---|---|---|
-| `fastapi` | `>=0.115.10` | 0.143.3 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
-| `starlette` | `>=0.46` | 1.8.0 | below 0.46 a post-start exception reaches handlers wrapped in an `ExceptionGroup` |
-| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.1 / 2.16.0 | |
+| `fastapi` | `>=0.115.10` | 0.162.0 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
+| `starlette` | `>=0.46` | 1.10.0 | below 0.46 a post-start exception reaches handlers wrapped in an `ExceptionGroup` |
+| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.2 / 2.16.2 | |
 | `structlog` | `>=24.1` | 26.1.0 | only public API is used (no `structlog._frames`) |
 | `prometheus-client` | `>=0.20` | 0.26.0 | |
 | `httpx` | `>=0.27` | 0.28.1 | outbound propagation client |
-| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.45.1 | the OTLP exporter pulls `grpcio` in |
-| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.66b1 | below 0.49b0 imports `pkg_resources` |
-| extra `grpc`: `grpcio` | `>=1.62` | 1.84.0 | `fastapicommon.grpc` needs it; never imported by the top-level package |
+| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.45.2 | the OTLP exporter pulls `grpcio` in |
+| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.66b2 | below 0.49b0 imports `pkg_resources` |
+| extra `grpc`: `grpcio` | `>=1.62` | 1.85.1 | `fastapicommon.grpc` needs it; never imported by the top-level package |
 | extra `examples`: `uvicorn` | `>=0.29` | 0.54.0 | plain uvicorn (not `[standard]`) for the image; the dev group keeps `[standard]` for `make run` |
 
 The `lowest-deps` CI job installs every runtime dependency at its floor and runs unit + integration. The build backend is pinned with hashes in `build-constraints.txt`.

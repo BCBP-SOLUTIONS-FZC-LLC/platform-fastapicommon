@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-03
+
+> **Versioning:** this release is **0.5.0**, an additive MINOR. The registry accepts two new `domain` values (`bff`, `portal`) from platform-gincommon `v2.3.0`; every dependency is locked to its latest version. Nothing changes for existing services: from `0.4.x` only the pin changes.
+
 ### Security
 
 - **Locked `virtualenv` 21.14.12 → 21.15.2**, fixing GHSA-cx6f-vjhg-g3cc (Bash activator leaves `--prompt` unescaped in `PS1`; Dependabot alert #14, high). `uv.lock` only; a development tool, not a runtime dependency.
@@ -767,7 +771,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.2.0...v0.3.0
