@@ -5,12 +5,12 @@
 **Prerequisites:** Python ≥ 3.12, [uv](https://docs.astral.sh/uv/), Docker (e2e, smoke, local stack, `promtool` fallback). A platform-gincommon checkout at `../../platform-gincommon` (`GINCOMMON_DIR`) for `make gincommon-parity`; without it the parity tests skip. Optional: `hadolint`, `trivy`, `gh`, `cosign`.
 
 ```bash
-make setup        # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + pre-commit hook
+make setup        # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + .githooks/pre-commit and pre-push
 make ci           # every validate-* gate locally (no Docker needed)
 make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=iam, LOG_FILE=logs/app.log, OTLP to localhost:4317
 ```
 
-- **Pre-commit hook** (`.pre-commit-config.yaml`): ruff, black, mypy, pytest, whitespace. Ruff may auto-fix on commit — re-stage and commit again.
+- **Git hooks** (`.githooks/`, installed by `make install-hooks` / `make setup`, ported from platform-gincommon). `pre-commit`: `lock-check`, `format-check`, `lint`, `metrics-registry` + `metrics-refs` + inventory drift, then `.pre-commit-config.yaml` (ruff, black, mypy, pytest, whitespace; ruff may auto-fix — re-stage and commit again). `pre-push`: `make scan` (Trivy on the example image; needs Docker and a local `trivy`); `SKIP_TRIVY=1 git push` or `--no-verify` skips it; a delete-only push is skipped. Re-run `make install-hooks` after changing `.githooks/`.
 - **Observability stack** (`docker-compose.yml`): `otel-collector` (4317/4318) → `tempo` (3200); `prometheus` (9090, scrapes `host.docker.internal:8080/metrics`, loads the vendored rules); `promtail` → `loki` (3100) from `logs/app.log`; `grafana` (3000). Ports overridable (`OTEL_COLLECTOR_GRPC_PORT`, `TEMPO_HTTP_PORT`, `PROMETHEUS_HTTP_PORT`, `LOKI_HTTP_PORT`, `GRAFANA_HTTP_PORT`). Targets `docker-up`, `docker-down`, `docker-reset`, `docker-logs`, `docker-ps`. README § Testing observability locally walks it.
 - **Debug helpers:** `make show-config` (resolved settings + tracing config), `make docs-serve` (pydoc on 8081), `uv run fastapicommon-metricslint check --url http://localhost:8080/metrics`.
 - **Diagrams:** render a changed `.mmd` with `docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/docs/architecture/mermaid:/data" ghcr.io/mermaid-js/mermaid-cli/mermaid-cli:11.4.2 -i /data/<name>.mmd -o /tmp/out.svg` — `make docs-check` only checks the embedding, not that GitHub can render it.
@@ -19,13 +19,13 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 
 | Suite | Where | Covers |
 |---|---|---|
-| Unit | `tests/unit/<subpackage>/` (388 tests, no Docker) | every module; real threaded and `grpc.aio` servers on loopback; Zap output parsed from stderr; isolated `CollectorRegistry` / `InMemorySpanExporter` |
+| Unit | `tests/unit/<subpackage>/` (409 tests, no Docker) | every module; real threaded and `grpc.aio` servers on loopback; Zap output parsed from stderr; isolated `CollectorRegistry` / `InMemorySpanExporter` |
 | Integration | `tests/integration/` (31, in-process) | `create_platform_app()` end to end: wiring and lifespans, signals for success / 404 / 500 / aborted / cancelled, 401 problems with audit entries, mounted routes, the library's own scrape against the registry |
 | E2E | `tests/e2e/` (6, Docker) | the built image over HTTP |
 | Smoke | `smoke-tests.sh` (CI `Smoke tests`, `make smoke-test`) | image ≤ 170 MB uncompressed, startup failure on invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, no pip |
 | Compatibility | CI | Python 3.13 / 3.14 / 3.15 matrix (3.12 in the required `test` job); `lowest-deps.sh` (every runtime dependency at its floor: FastAPI 0.115.10, Starlette 0.46); platform-interop-tests (`error_shape`: a Go and a Python 401 are the same problem) |
 
-**Status (2026-10-17):** 425 tests (all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); no `pragma: no cover` in `src/`. Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
+**Status (2026-11-13, `0.5.0`):** 446 tests (409 unit, 31 integration, 6 e2e; all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
 
 **Canonical tests (do not break):** LLD §14.5 (T-1 … T-16) and README § Canonical tests — unclassified errors on HTTP / threaded / aio, aborted and cancelled requests, timeout cancellation, the tracing provider contract, context isolation, identity validation on both transports, trusted-proxy client IP, and `test_vendored_registry_is_identical_to_gincommon`.
 

@@ -176,7 +176,9 @@ platform-fastapicommon/
 ├── docker/                             # local otel-collector, Tempo, Prometheus (+ vendored rules), Loki, Promtail, Grafana config
 ├── .github/                            # workflows (ported from gincommon) + scripts
 ├── .claude/                            # Claude Code context: CLAUDE.md + reference set, settings.json
-├── .pre-commit-config.yaml             # ruff, black, mypy, pytest, whitespace
+├── .githooks/pre-commit                # lock-check + format-check + lint + registry/inventory drift, then .pre-commit-config.yaml
+├── .githooks/pre-push                  # make scan (CI's image CVE gate); SKIP_TRIVY=1 or --no-verify to skip
+├── .pre-commit-config.yaml             # ruff, black, mypy, pytest, whitespace (run by .githooks/pre-commit)
 └── tests/                              # unit/ (mirrors src/), integration/, e2e/
 ```
 
@@ -469,7 +471,7 @@ Full list: CHANGELOG `[0.3.0]`; concept mapping from Go: [docs/MigrationGuide.md
 ```bash
 git clone https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon
 cd platform-fastapicommon
-make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, pre-commit hook
+make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, .githooks/pre-commit and pre-push
 make test-unit   # no Docker needed
 make ci          # every gate CI runs (lint, mypy, metrics-lint, docs, build, tests + coverage)
 make run         # example service on :8080
@@ -479,7 +481,7 @@ make run         # example service on :8080
 
 | Command | Description |
 |---|---|
-| `make setup` / `make install` / `make install-hooks` | Everything for a fresh clone / `uv sync` only / the pre-commit hook |
+| `make setup` / `make install` / `make install-hooks` | Everything for a fresh clone / `uv sync` only / `.githooks/pre-commit` and `pre-push` into `.git/hooks` |
 | `make format` (`fmt`) / `make format-check` (`fmt-check`) | ruff format + black + ruff `--fix` / the check-only variant CI runs |
 | `make lint` / `make typecheck` | ruff / mypy `--strict` |
 | `make lock-check` / `make pip-check` / `make vulncheck` | `uv.lock` in sync / consistent venv / pip-audit |
@@ -630,7 +632,7 @@ Full list with the invariants each pins: [LLD §14.5](docs/lld/platform-fastapic
 
 ### Coverage
 
-`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 425 tests (388 unit, 31 integration, 6 e2e), with no `pragma: no cover` in `src/`. Keep new code at 100%: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
+`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 446 tests (409 unit, 31 integration, 6 e2e), with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep new code at 100% without new pragmas: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
 
 ---
 
@@ -774,7 +776,7 @@ docker run --rm -p 8080:8080 -e APP_ENV=prod -e OBSERVABILITY_DOMAIN=iam -e OTEL
   platform-fastapicommon-example:local
 ```
 
-Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.6` + `python:3.14-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.14-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
+Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.7` + `python:3.14-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.14-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
 
 ### Health
 

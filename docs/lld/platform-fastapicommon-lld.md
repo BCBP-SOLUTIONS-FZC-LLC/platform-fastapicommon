@@ -80,7 +80,7 @@ This document is the low-level design for **`platform-fastapicommon`**, the shar
 
 It refines the gincommon contracts into Python specifics: exact public signatures, validation rules, initialisation algorithms, error codes and messages, flows, invariants and test obligations. Integration is in [README.md](../../README.md); diagrams and the invariant catalogue are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
-**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (425 tests: 388 unit, 31 integration, 6 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
+**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (446 tests: 409 unit, 31 integration, 6 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
 
 ### 1.1 Relationship to gincommon and the observability standard
 
@@ -322,7 +322,7 @@ Every library-produced and handled HTTP error is an RFC 9457 problem served as `
 
 ### 4.4 Registry document (`src/fastapicommon/metrics/registry.json`)
 
-Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.json` (CI's `gincommon-parity.sh` at `GINCOMMON_REF=v2.0.0`; `test_vendored_registry_is_identical_to_gincommon`).
+Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.json` (CI's `gincommon-parity.sh` at `GINCOMMON_REF` in `validate-quality.yml`; `test_vendored_registry_is_identical_to_gincommon`).
 
 | Top-level key | Content |
 |---|---|
@@ -335,7 +335,7 @@ Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.js
 | `labels` | 26 label definitions |
 | `metrics` | 115 entries: 6 `approved`, 52 `proposed`, 57 `removed` (legacy). Tiers: 50 platform, 8 domain, 57 legacy. Owners of live entries: platform-events 23, platform-gincommon 17, platform-pgcommon 10, 8 ownerless (domain tier) |
 
-Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`, `tender_management`, `notifications`, `documents`, `bff`, `portal`; `environment` ∈ `local`, `dev`, `test`, `staging`, `prod` (no aliases — `production` and `development` are rejected); `service` `^[a-z][a-z0-9_-]{0,62}$`; `route` Gin syntax (`/items/:item_id`, `*rest`) or `unknown`; `grpc_method` `/<pkg.Service>/<Method>` or `unknown`; `transport` ∈ `http`, `grpc`.
+Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`, `tender_management`, `notifications`, `documents`, `bff`, `portal`, `llm`; `environment` ∈ `local`, `dev`, `test`, `staging`, `prod` (no aliases — `production` and `development` are rejected); `service` `^[a-z][a-z0-9_-]{0,62}$`; `route` Gin syntax (`/items/:item_id`, `*rest`) or `unknown`; `grpc_method` `/<pkg.Service>/<Method>` or `unknown`; `transport` ∈ `http`, `grpc`.
 
 `ObservabilityRegistry` parsing is strict (unknown fields, duplicate names, undefined labels or presets are errors); a broken vendored registry fails import and the test suite.
 
@@ -1081,7 +1081,7 @@ Example service / local stack only: `APP_PORT` (8080), the stack ports in `.env-
 
 ### 13.2 Example image
 
-Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`, `python:3.14-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements (`uv export --extra grpc --extra examples`) and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, and reproducible layers (`SOURCE_DATE_EPOCH`). The smoke gate (`smoke-tests.sh`) requires an image of at most **170 MB** uncompressed (measured 159 MB in CI; gincommon's 150 MB budgets a Go binary, OQ-13), a startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, a non-root user and no pip, then runs `tests/e2e` against the image.
+Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.7`, `python:3.14-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements (`uv export --extra grpc --extra examples`) and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, and reproducible layers (`SOURCE_DATE_EPOCH`). The smoke gate (`smoke-tests.sh`) requires an image of at most **170 MB** uncompressed (measured 159 MB in CI; gincommon's 150 MB budgets a Go binary, OQ-13), a startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, a non-root user and no pip, then runs `tests/e2e` against the image.
 
 ### 13.3 Compatibility and release gates
 
@@ -1093,7 +1093,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`,
 
 ## 14. Testing Strategy
 
-425 tests (388 unit, 31 integration, 6 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with no `pragma: no cover` in `src/`). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
+446 tests (409 unit, 31 integration, 6 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers)). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
 
 ### 14.1 Unit tests (`tests/unit/`, no Docker)
 

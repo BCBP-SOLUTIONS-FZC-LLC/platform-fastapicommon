@@ -189,7 +189,8 @@
         "notifications",
         "documents",
         "bff",
-        "portal"
+        "portal",
+        "llm"
       ],
       "cardinality": "fixed"
     },

@@ -7,9 +7,9 @@
 
 # Digest-pinned (refresh deliberately with `make pin-base-images`, then rescan): the image
 # must be what CI tested, not whatever the floating tags point at on the day of the build.
-FROM ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
 
-FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170 AS builder
+FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS builder
 
 # SOURCE_DATE_EPOCH (commit time) is injected by CI so the wheel's file timestamps, the
 # hash-based .pyc files pip compiles and BuildKit's layer timestamps are reproducible: the
@@ -33,7 +33,7 @@ RUN uv export --frozen --no-dev --extra grpc --extra examples --no-emit-project 
     && pip install --no-cache-dir --require-hashes --prefix=/install -r /tmp/requirements.txt \
     && pip install --no-cache-dir --no-deps --prefix=/install /tmp/dist/*.whl
 
-FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
 
 # First in this stage, so the commit time is part of every later layer's cache key and its
 # file times are reproducible (see the builder stage).
@@ -43,11 +43,10 @@ ARG SOURCE_DATE_EPOCH
 # build stays deterministic. Drop a line once the base digest is refreshed past it
 # (`make pin-base-images`; Trivy's gate flags any fixable one). apt's lists, logs and caches
 # are removed so they do not vary the image between builds.
-# DSA-6549-1 (xz-utils): liblzma5 5.8.1-1+deb13u1 -> 5.8.1-1+deb13u2.
-# DSA-6572-1 (ca-certificates): ca-certificates 20250419 -> 20250419+deb13u1.
+# CVE-2026-76844, CVE-2026-85091 (zlib): zlib1g 1:1.3.dfsg+really1.3.1-1+b1 ->
+# 1:1.3.dfsg+really1.3.1-1+deb13u1.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends liblzma5=5.8.1-1+deb13u2 \
-        ca-certificates=20250419+deb13u1 \
+    && apt-get install --yes --no-install-recommends zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
         /var/cache/ldconfig/aux-cache
 

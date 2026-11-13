@@ -745,7 +745,7 @@ graph LR
     end
 
     subgraph ci["Enforcement"]
-        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.0.0)<br/>registry · rules · inventory identical"]
+        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.4.0)<br/>registry · rules · inventory identical"]
         lint["make metrics-lint<br/>metricslint registry · refs --deny-deprecated rules<br/>promtool check + test rules · inventory drift"]
         validate["metrics.compliance.validate(scrape) in service tests<br/>fastapicommon-metricslint check / refs"]
     end
@@ -982,7 +982,7 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 - **Smoke** (CI's `smoke-tests.sh`). Image size, startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, non-root, no pip.
 - **Compatibility.** `lowest-deps` installs every runtime dependency at its floor; the matrix runs Python 3.12, 3.13, 3.14 and 3.15; platform-interop-tests checks Go/Python parity.
 
-The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); the current total is **100%** line and branch, with no `pragma: no cover` in `src/` — an unreachable branch is restructured away, not excluded. Canonical tests that pin the load-bearing invariants: [LLD §14.5](docs/lld/platform-fastapicommon-lld.md#145-canonical-test-cases-do-not-break).
+The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); the current total is **100%** line and branch, with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers) — new code adds none: an unreachable branch is restructured away, not excluded. Canonical tests that pin the load-bearing invariants: [LLD §14.5](docs/lld/platform-fastapicommon-lld.md#145-canonical-test-cases-do-not-break).
 
 ---
 
