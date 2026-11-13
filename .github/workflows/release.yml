@@ -124,7 +124,7 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.6'
+          version: '0.13.7'
           python-version: '3.12'
 
       # Dispatch ref (main or the tag), HEAD == tag, tag reachable from
@@ -193,7 +193,7 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.6'
+          version: '0.13.7'
           python-version: '3.12'
 
       - name: Install dependencies (uv sync from uv.lock)
@@ -426,7 +426,7 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.6'
+          version: '0.13.7'
           python-version: '3.12'
 
       - name: Install dependencies (uv sync from uv.lock)
@@ -470,7 +470,7 @@ jobs:
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.6'
+          version: '0.13.7'
           python-version: '3.12'
 
       # Reproducible build (hash-locked backend, SOURCE_DATE_EPOCH), release

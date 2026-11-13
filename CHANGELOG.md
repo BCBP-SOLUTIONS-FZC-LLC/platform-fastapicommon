@@ -7,9 +7,14 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Security
+
+- **Example image: `python:3.14-slim` re-pinned** (`make pin-base-images`, `sha256:a2b82f3c…` → `sha256:9aaa4740…`), which brings `apt` / `libapt-pkg7.0` 3.0.3 → 3.0.4 (CVE-2026-109518, high), and **`zlib1g` 1:1.3.dfsg+really1.3.1-1+b1 → 1:1.3.dfsg+really1.3.1-1+deb13u1** (CVE-2026-76844, CVE-2026-85091, high), pinned in the Dockerfile until the base digest moves past it. The new base already carries the `liblzma5` (DSA-6549-1) and `ca-certificates` (DSA-6572-1) fixes, so those pins are dropped. The pinned base failed CI's *Trivy CVE scan* on `main` as well. Example image only: the published wheel is unaffected.
+
 ### Changed
 
 - **Registry: `llm` added to the approved `domain` label vocabulary** (`src/fastapicommon/metrics/registry.json`, re-vendored byte for byte from platform-gincommon `v2.4.0`). LLM platform services identify with `domain="llm"` (gincommon #54); their Tier 3 metrics are `llm_<service>_*`, e.g. `llm_retrieval_generation_*`. Unblocks the retrieval and generation service, which ran with `ENABLE_METRICS=false` because `OBSERVABILITY_DOMAIN=llm` raised `ValueError` at startup. `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`; CI's gincommon parity check now compares with `GINCOMMON_REF: v2.4.0`. The reference Prometheus rules are unchanged at `v2.4.0`.
+- **Dependencies:** example image and CI `uv` 0.13.6 → 0.13.7 (Dockerfile `ghcr.io/astral-sh/uv` and every workflow's `setup-uv` `version`, so CI matches the image); CI actions `github/codeql-action/upload-sarif` 4.39.1 → 4.39.3 and `sigstore/cosign-installer` 4.1.2 → 4.1.3. Workflows and `Dockerfile` only; no `uv.lock` or `pyproject.toml` change (consolidates Dependabot #61 – #63).
 
 ## [0.5.0] - 2026-11-03
 
