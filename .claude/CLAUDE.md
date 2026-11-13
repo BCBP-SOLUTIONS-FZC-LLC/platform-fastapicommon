@@ -48,7 +48,7 @@ uv run pytest tests/integration/test_observability_signals.py::test_cancelled_re
 
 If the shell has another project's venv active, uv warns `VIRTUAL_ENV=… does not match the project environment`; prefix with `env -u VIRTUAL_ENV`.
 
-**Coverage note:** line + branch coverage of `src/fastapicommon` over unit + integration. Gate **≥ 90%** (`[tool.coverage.report] fail_under`, `.github/scripts/coverage-gate.sh`). Current: **100%** line and branch, **425 tests** (388 unit, 31 integration, 6 e2e), no `pragma: no cover` in `src/`. Keep it there: test a reachable path; restructure an unreachable branch away rather than excluding it.
+**Coverage note:** line + branch coverage of `src/fastapicommon` over unit + integration. Gate **≥ 90%** (`[tool.coverage.report] fail_under`, `.github/scripts/coverage-gate.sh`). Current: **100%** line and branch, **446 tests** (409 unit, 31 integration, 6 e2e), six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep it there and add no new pragma: test a reachable path; restructure an unreachable branch away rather than excluding it.
 
 ## Architecture
 
@@ -56,7 +56,7 @@ A framework-free core (`context`, `config`, `problem`, `health`, `_scope`) under
 
 ## Critical Rules (do not break)
 
-- **gincommon is the behavioural source of truth.** Match platform-gincommon v2.0.0 for log keys and levels, span names and attributes, metric names / labels / buckets, problem types / titles / codes / messages, and validation rules. A deliberate divergence is an LLD §16 open question, never a silent change.
+- **gincommon is the behavioural source of truth.** Match platform-gincommon at `GINCOMMON_REF` (`validate-quality.yml`; the version under What This Repo Is) for log keys and levels, span names and attributes, metric names / labels / buckets, problem types / titles / codes / messages, and validation rules. A deliberate divergence is an LLD §16 open question, never a silent change.
 - **The registry belongs to platform-gincommon.** `src/fastapicommon/metrics/registry.json` is vendored **byte for byte** (`make gincommon-parity`, CI-required on `main`). Never edit it here; a new shared metric goes into gincommon's registry first.
 - **No exception message reaches a client, a log or a span.** Unclassified errors log `error_type` / `error_chain` / `stack` frames only; spans record the type only (`record_span_error` too); 5xx problems carry no `detail`. Every test that touches errors asserts the secret never appears.
 - **Unverified identity is never logged as verified.** `tenant_id` / `user_id` in log entries come only from the validated `RequestContext`; client values on anonymous or rejected requests are `claimed_*`.
@@ -110,5 +110,5 @@ Detailed reference in `.claude/`:
 Repository docs:
 - **`README.md`** — consumer guide, integration, local development, testing observability locally
 - **`ARCHITECTURE.md`** — narrative with 16 diagrams, invariants, threat model, conformance checklist
-- **`docs/lld/platform-fastapicommon-lld.md`** — low-level design (rev 1.2; §16 open-questions register). Keep it in sync when behaviour changes
+- **`docs/lld/platform-fastapicommon-lld.md`** — low-level design (rev 1.7; §16 open-questions register). Keep it in sync when behaviour changes
 - **`docs/problem-details.md`**, **`docs/observability/`**, **`docs/adr/`**, **`docs/MigrationGuide.md`**, **`CHANGELOG.md`**, **`VERSIONING.md`**, **`CONTRIBUTING.md`**, **`SECURITY.md`**

@@ -80,7 +80,7 @@ This document is the low-level design for **`platform-fastapicommon`**, the shar
 
 It refines the gincommon contracts into Python specifics: exact public signatures, validation rules, initialisation algorithms, error codes and messages, flows, invariants and test obligations. Integration is in [README.md](../../README.md); diagrams and the invariant catalogue are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
-**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (425 tests: 388 unit, 31 integration, 6 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
+**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (446 tests: 409 unit, 31 integration, 6 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
 
 ### 1.1 Relationship to gincommon and the observability standard
 
@@ -322,7 +322,7 @@ Every library-produced and handled HTTP error is an RFC 9457 problem served as `
 
 ### 4.4 Registry document (`src/fastapicommon/metrics/registry.json`)
 
-Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.json` (CI's `gincommon-parity.sh` at `GINCOMMON_REF=v2.0.0`; `test_vendored_registry_is_identical_to_gincommon`).
+Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.json` (CI's `gincommon-parity.sh` at `GINCOMMON_REF` in `validate-quality.yml`; `test_vendored_registry_is_identical_to_gincommon`).
 
 | Top-level key | Content |
 |---|---|
@@ -1093,7 +1093,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`,
 
 ## 14. Testing Strategy
 
-425 tests (388 unit, 31 integration, 6 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with no `pragma: no cover` in `src/`). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
+446 tests (409 unit, 31 integration, 6 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers)). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
 
 ### 14.1 Unit tests (`tests/unit/`, no Docker)
 

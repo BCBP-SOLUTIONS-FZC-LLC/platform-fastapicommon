@@ -1,6 +1,6 @@
 # Wire Contracts
 
-fastapicommon owns **no database and no persisted state**. What it owns instead is everything that crosses the process boundary, and every item here must match platform-gincommon v2.0.0, because Go and Python services are read by the same gateway, clients, dashboards and log queries. This file replaces the siblings' `database-schema.md`. The long form is LLD §4 (contracts) and §7 (telemetry); the error contract is [`docs/problem-details.md`](../docs/problem-details.md).
+fastapicommon owns **no database and no persisted state**. What it owns instead is everything that crosses the process boundary, and every item here must match platform-gincommon at `GINCOMMON_REF` (`validate-quality.yml`), because Go and Python services are read by the same gateway, clients, dashboards and log queries. This file replaces the siblings' `database-schema.md`. The long form is LLD §4 (contracts) and §7 (telemetry); the error contract is [`docs/problem-details.md`](../docs/problem-details.md).
 
 ## Inbound Headers (HTTP) / Metadata (gRPC)
 
