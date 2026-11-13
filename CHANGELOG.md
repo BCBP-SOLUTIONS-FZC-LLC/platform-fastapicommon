@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Changed
+
+- **Registry: `llm` added to the approved `domain` label vocabulary** (`src/fastapicommon/metrics/registry.json`, re-vendored byte for byte from platform-gincommon `v2.4.0`). LLM platform services identify with `domain="llm"` (gincommon #54); their Tier 3 metrics are `llm_<service>_*`, e.g. `llm_retrieval_generation_*`. Unblocks the retrieval and generation service, which ran with `ENABLE_METRICS=false` because `OBSERVABILITY_DOMAIN=llm` raised `ValueError` at startup. `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`; CI's gincommon parity check now compares with `GINCOMMON_REF: v2.4.0`. The reference Prometheus rules are unchanged at `v2.4.0`.
+
 ## [0.5.0] - 2026-11-03
 
 > **Versioning:** this release is **0.5.0**, a MINOR that **drops Python 3.11** (allowed pre-1.0; [VERSIONING.md § Recorded exceptions](./VERSIONING.md#recorded-exceptions)). Everything else is additive: the registry accepts two new `domain` values (`bff`, `portal`) from platform-gincommon `v2.3.0`, Python 3.15 is supported, every dependency is locked to its latest version, and a sync gRPC handler's own abort on a `grpc.aio` server is no longer counted as a panic. A service already on Python ≥ 3.12 upgrades from `0.4.x` by changing only the pin.
