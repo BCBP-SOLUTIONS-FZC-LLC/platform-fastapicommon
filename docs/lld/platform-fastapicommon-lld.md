@@ -7,8 +7,8 @@
 | Document type | Low-Level Design (LLD) |
 | Component | `platform-fastapicommon` (shared FastAPI HTTP + gRPC transport and observability library; the Python port of `platform-gincommon`) |
 | Python package | `platform-fastapicommon` (import name `fastapicommon`), `requires-python >= 3.12`; CI tests 3.12, 3.13, 3.14 and 3.15, plus every runtime dependency at its floor |
-| Status | **`0.5.0` released 2026-11-03** (MINOR; PR #50, #59, #60): drops Python 3.11 (`requires-python >= 3.12`) and adds 3.15; `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
-| Previous release | `0.4.1` (2026-10-27) |
+| Status | **`0.6.0` released 2026-11-13** (MINOR, additive; PR #65): `llm` registry domain, re-vendored from platform-gincommon `v2.4.0`; example image re-pinned with `zlib1g` / `apt` advisories fixed; `uv` 0.13.7 and two CI actions (Dependabot #61 – #63). `0.5.0` (2026-11-03, MINOR; PR #50, #59, #60): drops Python 3.11 (`requires-python >= 3.12`) and adds 3.15; `bff` and `portal` registry domains, re-vendored from platform-gincommon `v2.3.0`; every dependency locked to latest (FastAPI 0.162.0, Starlette 1.10.0, OpenTelemetry 1.45.2, grpcio 1.85.1); `virtualenv` advisory. `0.4.1` (2026-10-27, patch; PR #47): dependency updates and `filelock` / `setuptools` advisories. `0.4.0` (2026-10-22, additive; PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. `0.3.0` (2026-10-17, breaking; PR #25, #35) aligned logs, metrics and traces with platform-gincommon `v2.0.0`; CI/CD port; four production-readiness review rounds; OQ-2 … OQ-4 resolved; 100% line and branch coverage; repository docs aligned with platform-gincommon's |
+| Previous release | `0.5.0` (2026-11-03) |
 | Governing standard | Enterprise Platform Observability Standard ([`docs/observability/README.md`](../observability/README.md)); the registry is gincommon's, vendored byte for byte |
 | Reference design | [`platform-gincommon` LLD](../../../../platform-gincommon/docs/lld/platform-gincommon-lld.md) — this library implements the same contracts in Python; where they differ, §16 records why |
 | Sibling designs | `platform-gincommon` (Go original, registry owner), `platform-pgcommon-py` (Python DB library: same RFC 9457 trace-id rules), `platform-eventcommon` (Python messaging), `platform-interop-tests` (cross-language checks) |
@@ -19,6 +19,7 @@
 
 | Rev | Date | Change |
 |---|---|---|
+| 1.8 | 2026-11-13 | **`0.6.0` released** (MINOR, additive; PR #65): `llm` added to the registry's `domain` vocabulary (platform-gincommon `v2.4.0`, §4.4 key vocabularies); example image `python:3.14-slim` re-pinned, `zlib1g` pinned past CVE-2026-76844 / CVE-2026-85091 (`liblzma5` / `ca-certificates` pins dropped); `uv` 0.13.7 (§13.2); test counts (§14, §14.1 per package) and the six `pragma: no cover` lines documented. No behaviour change for existing domains. |
 | 1.7 | 2026-11-03 | **`0.5.0` released** (MINOR, PR #50, #59, #60): Python 3.11 dropped, 3.15 added (`requires-python >= 3.12`, §5.1); `bff` / `portal` added to the registry's `domain` vocabulary (platform-gincommon `v2.3.0`); Dependabot #51 – #58 consolidated and every locked dependency upgraded (§3.1 locked versions refreshed); `virtualenv` GHSA-cx6f-vjhg-g3cc; interop pinned to platform-interop-tests#9 (pair 4). No behaviour change for existing domains. Sync gRPC handlers on `grpc.aio`: their own abort is recorded as sent, never re-aborted (CONC-6). **OQ-20** opened: grpc.aio loses a sync streaming handler's mid-stream abort (upstream). |
 | 1.6 | 2026-10-27 | **`0.4.1` released** (patch, PR #47): Dependabot bumps #39 – #46 consolidated (FastAPI 0.156.4, Starlette 1.9.0, pydantic-settings 2.16.1, `astral-sh/uv` 0.13.5, CI actions), `filelock` 4.2.4 and `setuptools` 84.2.1 for pip-audit. No behaviour change. |
 | 1.5 | 2026-10-22 | **`0.4.0` released** (additive, PR #37): RFC 9457 extension members, aligned with platform-gincommon `v2.1.0`. Version bumped, CHANGELOG `[0.4.0]` dated; status and supported-release tables updated. |
@@ -32,6 +33,7 @@ Library history this LLD covers (CHANGELOG):
 
 | Version | Date | Summary |
 |---|---|---|
+| `0.6.0` | 2026-11-13 | gincommon `v2.4.0` registry: `llm` domain; example image security re-pin; `uv` 0.13.7 |
 | `0.5.0` | 2026-11-03 | Python ≥ 3.12 (3.11 dropped, 3.15 added); gincommon `v2.3.0` registry: `bff` and `portal` domains; dependencies to latest |
 | `0.4.1` | 2026-10-27 | Dependency and security patch; no API change |
 | `0.4.0` | 2026-10-22 | gincommon `v2.1.0` alignment: RFC 9457 extension members |
@@ -1099,13 +1101,13 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.7`,
 
 | Package | Tests | Covers |
 |---|---|---|
-| `metrics` | 113 (8 files) | init and identity, recording rules, registry strictness and rules, compliance validator (findings once per metric, OpenMetrics normalisation), `metricslint` CLI and references, inventory, Tier 3 / shared constructors, `_created` filtering, route labels (Mounts, once per request, the pre-`iter_route_contexts` path), response size (body bytes only), gincommon parity |
+| `metrics` | 114 (8 files) | init and identity, recording rules, registry strictness and rules, compliance validator (findings once per metric, OpenMetrics normalisation), `metricslint` CLI and references, inventory, Tier 3 / shared constructors, `_created` filtering, route labels (Mounts, once per request, the pre-`iter_route_contexts` path), response size (body bytes only), gincommon parity |
 | `logging` | 40 (2 files) | Zap layouts (incl. no caller, non-JSON values), levels, sampling (bounded, never raising), `LOG_FILE`, caller / stacktrace, cached loggers following reconfiguration, sanitisation, audit entries in and outside a request |
 | `middleware` | 39 (4 files) | context middleware (ids, identity, correlation-id validation, client IP: trusted / untrusted / non-IP / IPv6 peers), tracing middleware on its own (client address, span status per class, escaped exception as `panic`), timeout (503, streaming, cancellation propagation, failure while cancelled) |
 | `telemetry` | 39 (2 files) | `TracingConfig.from_env` (true and false booleans), endpoint disabling, NaN ratio, provider install / swap / flush (timeout warning, consumer provider untouched) / shutdown, consumer provider kept, decorator follows the provider, helpers, baggage |
-| `exceptions` | 37 (2 files) | every handler, problem bodies, unclassified logging (types and frames only), legacy class attributes rejected |
-| `grpc` | 32 (3 files) | threaded and `grpc.aio` interceptors against real servers: context, metrics, spans, sanitizing (unary, server / client / bidirectional streaming), abort pass-through, a context that cannot abort, sync handlers on aio, unknown methods, deadline / cancel, baggage, identity validation, `-bin` metadata, `settings`, `finish()` robustness |
-| `auth`, `problem` | 29 · 29 (2 + 1 files) | header validation rules, dependencies, audit entry; problem model, field paths and trace-id vectors |
+| `exceptions` | 45 (3 files) | every handler, problem bodies, unclassified logging (types and frames only), legacy class attributes rejected |
+| `grpc` | 35 (3 files) | threaded and `grpc.aio` interceptors against real servers: context, metrics, spans, sanitizing (unary, server / client / bidirectional streaming), abort pass-through, a context that cannot abort, sync handlers on aio, unknown methods, deadline / cancel, baggage, identity validation, `-bin` metadata, `settings`, `finish()` robustness |
+| `auth`, `problem` | 29 · 38 (2 + 2 files) | header validation rules, dependencies, audit entry; problem model, field paths and trace-id vectors |
 | `context`, `rbac`, `config`, `propagation`, `health`, package | 9 · 6 · 5 · 5 · 3 · 2 | accessors and isolation; role dependencies; settings defaults; outbound headers; health router; `__version__` and `__all__` |
 
 ### 14.2 Integration tests (`tests/integration/`, in-process)

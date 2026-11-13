@@ -39,11 +39,12 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
-| `0.5.x` | **Current** (from `v0.5.0`, 2026-11-03) | `platform-fastapicommon==0.5.0` | Active |
-| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.5.x` (Python ≥ 3.12; otherwise additive) |
-| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.5.x` (Python ≥ 3.12; otherwise additive) |
-| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.5.x` |
-| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.5.x` |
+| `0.6.x` | **Current** (from `v0.6.0`, 2026-11-13) | `platform-fastapicommon==0.6.0` | Active |
+| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.6.x` (additive) |
+| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.6.x` (Python ≥ 3.12; otherwise additive) |
+| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.6.x` (Python ≥ 3.12; otherwise additive) |
+| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.6.x` |
+| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.6.x` |
 
 Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` ships, a new MAJOR line gives the previous major **security fixes only** for a period the platform team defines (typically 6 months).
 
@@ -52,15 +53,15 @@ Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` s
 Pin in your service's `pyproject.toml` / requirements:
 
 ```bash
-pip install "platform-fastapicommon==0.5.0"          # or "platform-fastapicommon[grpc]==0.5.0"
-uv add "platform-fastapicommon[grpc]==0.5.0"
+pip install "platform-fastapicommon==0.6.0"          # or "platform-fastapicommon[grpc]==0.6.0"
+uv add "platform-fastapicommon[grpc]==0.6.0"
 ```
 
 | Pin style | Use when |
 |-----------|----------|
-| `==0.5.0` | Production; exact reproducibility (recommended while `0.y.z`) |
-| `~=0.5.0` | Production; accept PATCH updates on `0.5.x` |
-| `>=0.5,<0.6` | The same, written as a range |
+| `==0.6.0` | Production; exact reproducibility (recommended while `0.y.z`) |
+| `~=0.6.0` | Production; accept PATCH updates on `0.6.x` |
+| `>=0.6,<0.7` | The same, written as a range |
 | unpinned / `>=0.4` | Experiments only; never in production, especially pre-1.0 |
 
 pip resolves versions from **[PyPI](https://pypi.org/project/platform-fastapicommon/)**. The distribution is `platform-fastapicommon`; the import is `fastapicommon` (`fastapicommon` alone was rejected by PyPI as too similar to an unrelated package).
@@ -160,6 +161,7 @@ The files on PyPI are byte-identical to the release's wheel and sdist (`SHA256SU
 | `0.3.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.0.0` (registry, RFC 9457, logs, traces) |
 | `0.4.x` | `>=3.11` | 3.11, 3.12, 3.13, 3.14, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.1.0` (adds RFC 9457 extension members) |
 | `0.5.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.3.0` (adds the `bff` and `portal` registry domains) |
+| `0.6.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.4.0` (adds the `llm` registry domain) |
 
 Consumer services must run a Python version this package's `requires-python` allows. Raising the floor changes `requires-python` and the CI matrix together, and is a MAJOR-level change after `1.0.0`.
 
