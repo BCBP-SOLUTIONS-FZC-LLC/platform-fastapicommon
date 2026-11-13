@@ -176,7 +176,9 @@ platform-fastapicommon/
 ├── docker/                             # local otel-collector, Tempo, Prometheus (+ vendored rules), Loki, Promtail, Grafana config
 ├── .github/                            # workflows (ported from gincommon) + scripts
 ├── .claude/                            # Claude Code context: CLAUDE.md + reference set, settings.json
-├── .pre-commit-config.yaml             # ruff, black, mypy, pytest, whitespace
+├── .githooks/pre-commit                # lock-check + format-check + lint + registry/inventory drift, then .pre-commit-config.yaml
+├── .githooks/pre-push                  # make scan (CI's image CVE gate); SKIP_TRIVY=1 or --no-verify to skip
+├── .pre-commit-config.yaml             # ruff, black, mypy, pytest, whitespace (run by .githooks/pre-commit)
 └── tests/                              # unit/ (mirrors src/), integration/, e2e/
 ```
 
@@ -469,7 +471,7 @@ Full list: CHANGELOG `[0.3.0]`; concept mapping from Go: [docs/MigrationGuide.md
 ```bash
 git clone https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon
 cd platform-fastapicommon
-make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, pre-commit hook
+make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, .githooks/pre-commit and pre-push
 make test-unit   # no Docker needed
 make ci          # every gate CI runs (lint, mypy, metrics-lint, docs, build, tests + coverage)
 make run         # example service on :8080
@@ -479,7 +481,7 @@ make run         # example service on :8080
 
 | Command | Description |
 |---|---|
-| `make setup` / `make install` / `make install-hooks` | Everything for a fresh clone / `uv sync` only / the pre-commit hook |
+| `make setup` / `make install` / `make install-hooks` | Everything for a fresh clone / `uv sync` only / `.githooks/pre-commit` and `pre-push` into `.git/hooks` |
 | `make format` (`fmt`) / `make format-check` (`fmt-check`) | ruff format + black + ruff `--fix` / the check-only variant CI runs |
 | `make lint` / `make typecheck` | ruff / mypy `--strict` |
 | `make lock-check` / `make pip-check` / `make vulncheck` | `uv.lock` in sync / consistent venv / pip-audit |

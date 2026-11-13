@@ -5,12 +5,12 @@
 **Prerequisites:** Python ≥ 3.12, [uv](https://docs.astral.sh/uv/), Docker (e2e, smoke, local stack, `promtool` fallback). A platform-gincommon checkout at `../../platform-gincommon` (`GINCOMMON_DIR`) for `make gincommon-parity`; without it the parity tests skip. Optional: `hadolint`, `trivy`, `gh`, `cosign`.
 
 ```bash
-make setup        # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + pre-commit hook
+make setup        # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + .githooks/pre-commit and pre-push
 make ci           # every validate-* gate locally (no Docker needed)
 make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=iam, LOG_FILE=logs/app.log, OTLP to localhost:4317
 ```
 
-- **Pre-commit hook** (`.pre-commit-config.yaml`): ruff, black, mypy, pytest, whitespace. Ruff may auto-fix on commit — re-stage and commit again.
+- **Git hooks** (`.githooks/`, installed by `make install-hooks` / `make setup`, ported from platform-gincommon). `pre-commit`: `lock-check`, `format-check`, `lint`, `metrics-registry` + `metrics-refs` + inventory drift, then `.pre-commit-config.yaml` (ruff, black, mypy, pytest, whitespace; ruff may auto-fix — re-stage and commit again). `pre-push`: `make scan` (Trivy on the example image; needs Docker and a local `trivy`); `SKIP_TRIVY=1 git push` or `--no-verify` skips it; a delete-only push is skipped. Re-run `make install-hooks` after changing `.githooks/`.
 - **Observability stack** (`docker-compose.yml`): `otel-collector` (4317/4318) → `tempo` (3200); `prometheus` (9090, scrapes `host.docker.internal:8080/metrics`, loads the vendored rules); `promtail` → `loki` (3100) from `logs/app.log`; `grafana` (3000). Ports overridable (`OTEL_COLLECTOR_GRPC_PORT`, `TEMPO_HTTP_PORT`, `PROMETHEUS_HTTP_PORT`, `LOKI_HTTP_PORT`, `GRAFANA_HTTP_PORT`). Targets `docker-up`, `docker-down`, `docker-reset`, `docker-logs`, `docker-ps`. README § Testing observability locally walks it.
 - **Debug helpers:** `make show-config` (resolved settings + tracing config), `make docs-serve` (pydoc on 8081), `uv run fastapicommon-metricslint check --url http://localhost:8080/metrics`.
 - **Diagrams:** render a changed `.mmd` with `docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/docs/architecture/mermaid:/data" ghcr.io/mermaid-js/mermaid-cli/mermaid-cli:11.4.2 -i /data/<name>.mmd -o /tmp/out.svg` — `make docs-check` only checks the embedding, not that GitHub can render it.

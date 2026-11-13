@@ -15,7 +15,7 @@ This is an internal shared library for BCBP Solutions platform services. This gu
 ```bash
 git clone https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon
 cd platform-fastapicommon
-make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, pre-commit hook
+make setup       # uv sync (dev group + grpc extra), .env from .env-example, logs/, .githooks/pre-commit and pre-push
 make lint        # verify ruff passes
 make typecheck   # verify mypy --strict passes
 make test-unit   # unit tests, no Docker
@@ -96,7 +96,7 @@ make lint           # ruff ([tool.ruff] in pyproject.toml)
 make typecheck      # mypy --strict over src/fastapicommon
 ```
 
-Every public function and class is fully typed (enforced by `mypy --strict`) and has a docstring — the docstrings are the API reference (`make docs-serve`). The pre-commit hook runs the same checks on commit.
+Every public function and class is fully typed (enforced by `mypy --strict`) and has a docstring — the docstrings are the API reference (`make docs-serve`). The pre-commit hook (`.githooks/pre-commit`) runs the same checks on commit: lock drift, format, lint, the registry and inventory, then `.pre-commit-config.yaml` (mypy, pytest, whitespace). The pre-push hook (`.githooks/pre-push`) runs `make scan` (Trivy; needs Docker and a local `trivy`); skip it once with `SKIP_TRIVY=1 git push`.
 
 ## Pull request checklist
 

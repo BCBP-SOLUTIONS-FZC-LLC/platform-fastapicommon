@@ -20,7 +20,7 @@ This file provides guidance to Claude Code when working with **platform-fastapic
 ## Common Commands
 
 ```bash
-make setup             # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + pre-commit hook (run once)
+make setup             # uv sync (dev group + grpc extra) + .env from .env-example + logs/ + .githooks/pre-commit and pre-push (run once)
 make help              # every target, one line each
 make format / format-check   # ruff format + black + ruff --fix / check only (aliases fmt, fmt-check)
 make lint / typecheck  # ruff check / mypy --strict

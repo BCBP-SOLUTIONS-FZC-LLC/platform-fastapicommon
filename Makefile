@@ -76,19 +76,24 @@ setup: install
 install:
 	$(UV) sync --extra grpc
 
-# install-hooks: install the pre-commit framework's git hook (.pre-commit-config.yaml: ruff,
-# black, mypy, pytest, whitespace). Bypass a single commit with `git commit --no-verify`; undo
-# with `uv run pre-commit uninstall`.
+# install-hooks: copy .githooks/pre-commit and pre-push into the repository's hooks directory
+# (git rev-parse resolves it for worktrees too), as platform-gincommon does. pre-commit: lock
+# drift, format-check, lint, registry/inventory drift, then .pre-commit-config.yaml's hooks
+# (mypy, pytest, whitespace). pre-push: Trivy scan of the example image (make scan). Bypass once
+# with --no-verify (SKIP_TRIVY=1 for the push gate only).
 .PHONY: install-hooks
 install-hooks:
-	$(UV) run pre-commit install
+	@hooks=$$(git rev-parse --git-path hooks 2>/dev/null) || { echo "Not a git checkout; skipping hooks"; exit 0; }; \
+	 mkdir -p "$$hooks" && \
+	 for h in pre-commit pre-push; do cp ".githooks/$$h" "$$hooks/$$h" && chmod +x "$$hooks/$$h" || exit 1; done && \
+	 echo "Installed git hooks ($$hooks/pre-commit, $$hooks/pre-push)"
 
 .PHONY: help
 help:
 	@echo "Available commands:"
 	@echo "  make setup             - uv sync + copy .env-example to .env if missing + logs/ + install git hooks"
 	@echo "  make install           - uv sync only (dev group + grpc extra)"
-	@echo "  make install-hooks     - install the pre-commit git hook (ruff, black, mypy, pytest)"
+	@echo "  make install-hooks     - install .githooks/pre-commit and pre-push into .git/hooks"
 	@echo "  make pin-base-images   - resolve + pin the Dockerfile base images to their current @sha256 digests"
 	@echo "  make docs-serve        - browse the package API docs with pydoc (http://localhost:$(PYDOC_PORT))"
 	@echo "  make format            - ruff format + black + ruff check --fix (rewrites files; alias: fmt)"
