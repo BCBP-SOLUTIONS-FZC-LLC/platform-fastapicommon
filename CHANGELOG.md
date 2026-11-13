@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-13
+
+> **Versioning:** this release is **0.6.0**, a MINOR: additive only. The registry accepts a new `domain` value, `llm`, from platform-gincommon `v2.4.0`; the example image fixes `zlib1g` and `apt` advisories; `uv` and two CI actions are bumped. No API, setting or behaviour change for existing domains: from `0.5.x`, only the pin changes. An LLM platform service upgrades, then sets `OBSERVABILITY_DOMAIN=llm`.
+
 ### Security
 
 - **Example image: `python:3.14-slim` re-pinned** (`make pin-base-images`, `sha256:a2b82f3c…` → `sha256:9aaa4740…`), which brings `apt` / `libapt-pkg7.0` 3.0.3 → 3.0.4 (CVE-2026-109518, high), and **`zlib1g` 1:1.3.dfsg+really1.3.1-1+b1 → 1:1.3.dfsg+really1.3.1-1+deb13u1** (CVE-2026-76844, CVE-2026-85091, high), pinned in the Dockerfile until the base digest moves past it. The new base already carries the `liblzma5` (DSA-6549-1) and `ca-certificates` (DSA-6572-1) fixes, so those pins are dropped. The pinned base failed CI's *Trivy CVE scan* on `main` as well. Example image only: the published wheel is unaffected.
@@ -792,7 +796,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.3.0...v0.4.0

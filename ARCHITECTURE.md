@@ -966,7 +966,7 @@ There is no background thread of the library's own beyond OpenTelemetry's batch 
 | `SHA256SUMS` + `SHA256SUMS.sigstore.json` (Cosign `sign-blob`) | `release.yml` `publish` | release consumers |
 | Example image (semver tags `X.Y.Z` / `X.Y` / `X`, never `latest`), Cosign-signed by digest, SBOM + provenance | `release.yml` `push` (`ci.yml` pushes branch / `sha-` tags) | CI smoke gate only |
 
-Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.6`, `python:3.14-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, with a Python `HEALTHCHECK` on `/health` and reproducible layers (`SOURCE_DATE_EPOCH`). Budget: 170 MB uncompressed (159 MB in CI).
+Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.7`, `python:3.14-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, with a Python `HEALTHCHECK` on `/health` and reproducible layers (`SOURCE_DATE_EPOCH`). Budget: 170 MB uncompressed (159 MB in CI).
 
 ### Versioning
 
@@ -976,7 +976,7 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 
 ## Testing strategy
 
-- **Unit** (`tests/unit/`, no Docker; one package per subpackage). `metrics` (registry strictness and rules, compliance validator, `metricslint`, inventory, constructors, recording, route labels, gincommon parity), `grpc` (threaded and `grpc.aio` interceptors against real servers: sanitizing, aborts, sync-on-aio, deadline / cancel, baggage, identity validation, `finish()` robustness), `logging` (Zap layouts, sampling, `LOG_FILE`, caller and stacktrace, reconfiguration), `telemetry` (configuration, provider install / swap / flush / shutdown, consumer provider kept, decorators), `auth`, `exceptions`, `middleware` (context, ids, identity ambiguity and caps, trusted / non-IP / IPv6 proxy peers, `TracingMiddleware` on its own, timeout and cancellation), `context`, `problem`, `rbac`, `propagation`, `config`, `health`. 388 tests.
+- **Unit** (`tests/unit/`, no Docker; one package per subpackage). `metrics` (registry strictness and rules, compliance validator, `metricslint`, inventory, constructors, recording, route labels, gincommon parity), `grpc` (threaded and `grpc.aio` interceptors against real servers: sanitizing, aborts, sync-on-aio, deadline / cancel, baggage, identity validation, `finish()` robustness), `logging` (Zap layouts, sampling, `LOG_FILE`, caller and stacktrace, reconfiguration), `telemetry` (configuration, provider install / swap / flush / shutdown, consumer provider kept, decorators), `auth`, `exceptions`, `middleware` (context, ids, identity ambiguity and caps, trusted / non-IP / IPv6 proxy peers, `TracingMiddleware` on its own, timeout and cancellation), `context`, `problem`, `rbac`, `propagation`, `config`, `health`. 409 tests.
 - **Integration** (`tests/integration/`, in-process). `create_platform_app()` end to end: bootstrap wiring and lifespans, the observability signals for success, 404, 500, aborted streams and cancelled requests, rejected identities as 401 problems with their audit entries, mounted routes without metrics, and the library's own scrape against the registry, exactly one server span per request (FastAPI's own instrumentation off). 31 tests.
 - **E2E** (`tests/e2e/`). Builds and runs the real image and calls it over HTTP. 6 tests.
 - **Smoke** (CI's `smoke-tests.sh`). Image size, startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, non-root, no pip.
@@ -988,7 +988,7 @@ The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); th
 
 ## Consumer conformance checklist
 
-Before a service ships on `0.5.x`, verify:
+Before a service ships on `0.6.x`, verify:
 
 **Identity and configuration**
 - [ ] `OBSERVABILITY_DOMAIN` is a registry domain; `APP_ENV` is one of `local|dev|test|staging|prod`.

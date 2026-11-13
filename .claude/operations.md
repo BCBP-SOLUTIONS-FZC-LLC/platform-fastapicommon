@@ -25,7 +25,7 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 | Smoke | `smoke-tests.sh` (CI `Smoke tests`, `make smoke-test`) | image ≤ 170 MB uncompressed, startup failure on invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, no pip |
 | Compatibility | CI | Python 3.13 / 3.14 / 3.15 matrix (3.12 in the required `test` job); `lowest-deps.sh` (every runtime dependency at its floor: FastAPI 0.115.10, Starlette 0.46); platform-interop-tests (`error_shape`: a Go and a Python 401 are the same problem) |
 
-**Status (2026-11-13, `0.5.0`):** 446 tests (409 unit, 31 integration, 6 e2e; all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
+**Status (2026-11-13, `0.6.0`):** 446 tests (409 unit, 31 integration, 6 e2e; all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
 
 **Canonical tests (do not break):** LLD §14.5 (T-1 … T-16) and README § Canonical tests — unclassified errors on HTTP / threaded / aio, aborted and cancelled requests, timeout cancellation, the tracing provider contract, context isolation, identity validation on both transports, trusted-proxy client IP, and `test_vendored_registry_is_identical_to_gincommon`.
 
@@ -40,7 +40,7 @@ Ported from platform-gincommon; job logic in `.github/scripts/*` (shellcheck-cle
 
 ## 4. Release State and Process
 
-- Tags: `v0.1.0`, `v0.1.1`, `v0.2.0` (these predate signing and `SHA256SUMS`), `v0.3.0` (2026-10-17; the first signed release), `v0.4.0` (2026-10-22), `v0.4.1` (2026-10-27), **`v0.5.0`** (current, 2026-11-03). New work goes under `[Unreleased]`.
+- Tags: `v0.1.0`, `v0.1.1`, `v0.2.0` (these predate signing and `SHA256SUMS`), `v0.3.0` (2026-10-17; the first signed release), `v0.4.0` (2026-10-22), `v0.4.1` (2026-10-27), `v0.5.0` (2026-11-03), **`v0.6.0`** (current, 2026-11-13). New work goes under `[Unreleased]`.
 - To release: bump `pyproject.toml` `version`, `src/fastapicommon/__init__.py` `__version__` **and** `tests/unit/test_package.py` (`release_guard.py` checks only `pyproject.toml`); rename `[Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and update the compare links; `make ci` + `make release-guard TAG=vX.Y.Z`; merge to `main`; push an annotated tag. `release.yml`: verify → the CI gates + blocking `api-compat` → dist once (reproducible, `SHA256SUMS`) → image push (fingerprint-matched, signed, SBOM, provenance) → PyPI (Trusted Publishing) → GitHub Release. Verification commands: `VERSIONING.md` § Verifying a release.
 
 ## 5. Troubleshooting
