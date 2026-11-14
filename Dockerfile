@@ -9,7 +9,7 @@
 # must be what CI tested, not whatever the floating tags point at on the day of the build.
 FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
 
-FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS builder
+FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS builder
 
 # SOURCE_DATE_EPOCH (commit time) is injected by CI so the wheel's file timestamps, the
 # hash-based .pyc files pip compiles and BuildKit's layer timestamps are reproducible: the
@@ -33,7 +33,7 @@ RUN uv export --frozen --no-dev --extra grpc --extra examples --no-emit-project 
     && pip install --no-cache-dir --require-hashes --prefix=/install -r /tmp/requirements.txt \
     && pip install --no-cache-dir --no-deps --prefix=/install /tmp/dist/*.whl
 
-FROM python:3.14-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f
+FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 
 # First in this stage, so the commit time is part of every later layer's cache key and its
 # file times are reproducible (see the builder stage).
