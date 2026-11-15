@@ -7,6 +7,14 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Changed
+
+- **Registry re-vendored byte for byte from platform-gincommon `v2.6.0`** (from `v2.4.0`; `src/fastapicommon/metrics/registry.json`, `docker/prometheus/rules/*` unchanged). Additive for fastapicommon, which emits none of the affected metrics:
+  - 17 Tier 1 `platform_audit_*` entries (owner `platform-audit`, ratified by observability governance on 2026-11-15; gincommon v2.5.0, #61), the `audit_delivery_lag` bucket preset, `platform-audit` in the `library` value set, and platform-audit's values in the governance notes of `platform_dependency_request_seconds`, `platform_retry_total`, `platform_dlq_messages_total` and `platform_library_info`.
+  - `platform_outbox_oldest_pending_age_seconds` (owner `platform-events`, proposed), and `platform_outbox_oldest_pending_age` is now the registry's first `deprecated` legacy entry, with sunset not before 2026-12-15 (governance decision PA-D34; gincommon v2.6.0, #63). `fastapicommon-metricslint` warns on the old name in rules, dashboards and scrapes.
+
+  `GINCOMMON_REF` bumped to `v2.6.0`; `metric-registry.md` regenerated.
+
 ## [0.6.0] - 2026-11-13
 
 > **Versioning:** this release is **0.6.0**, a MINOR: additive only. The registry accepts a new `domain` value, `llm`, from platform-gincommon `v2.4.0`; the example image fixes `zlib1g` and `apt` advisories; `uv` and two CI actions are bumped. No API, setting or behaviour change for existing domains: from `0.5.x`, only the pin changes. An LLM platform service upgrades, then sets `OBSERVABILITY_DOMAIN=llm`.
