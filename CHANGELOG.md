@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-23
+
+> **Versioning:** this release is **0.7.0**, a MINOR: additive only. The registry is re-vendored from platform-gincommon `v2.7.0`: a new `domain` value, `commercial`, 17 ratified `platform_audit_*` entries, and `platform_outbox_oldest_pending_age` deprecated in favour of `…_seconds`; locked dependencies move to their latest releases and the example image to `python:3.15-slim`. No API, setting or behaviour change for existing services: from `0.6.x`, only the pin changes. A Commercial domain service upgrades, then sets `OBSERVABILITY_DOMAIN=commercial`; alerts on the old outbox metric name move to `_seconds` before its sunset.
+
 ### Changed
 
 - **Registry re-vendored from platform-gincommon `v2.7.0`** (`src/fastapicommon/metrics/registry.json`, byte for byte; was `v2.4.0`). Additive for every existing service; this library's own collectors are unchanged.
@@ -810,7 +814,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.0...v0.4.1
