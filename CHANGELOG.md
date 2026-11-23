@@ -15,6 +15,11 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
   - **`platform_outbox_oldest_pending_age` renamed `platform_outbox_oldest_pending_age_seconds`** (gincommon `v2.6.0`, #63; governance PA-D34). The old name stays as the registry's first `legacy` / `deprecated` entry (sunset: 30 days after the first release that deprecates it, or two production releases, whichever is longer; pending governance confirmation), so `fastapicommon-metricslint check` / `refs` now warn on it, and `refs --deny-deprecated` fails on it. Alerts on the old name should move to `_seconds` before the sunset.
 
   `GINCOMMON_REF` bumped to `v2.7.0`; `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`. The reference Prometheus rules are unchanged.
+- **Dependencies (locked, `uv.lock`):** FastAPI 0.162.0 → 0.165.0, pydantic 2.14.2 → 2.14.4 (pydantic-core 2.50.2 → 2.50.5), pydantic-settings 2.16.2 → 2.16.3, ruff (dev) 0.17.3 → 0.17.6 (and the `.pre-commit-config.yaml` ruff hook). LLD §3.1 locked versions updated. Locked with `uv` 0.13.9, which writes lockfile `revision = 5`. No `pyproject.toml` floor changes.
+- **Example image: base moved to `python:3.15-slim`** (from `3.14-slim`; Debian 13 as before) and `uv` 0.13.7 → 0.13.9 (Dockerfile `ghcr.io/astral-sh/uv` and every workflow's `setup-uv` `version`, so CI matches the image). The new base still ships `zlib1g` `…-1+b1`, so the `deb13u1` pin stays. Trivy: 0 findings; smoke and e2e tests pass. Example image only: the published wheel is unaffected.
+- **CI:** `docker/login-action` 4.7.0 → 4.8.0.
+
+  Consolidates Dependabot #67, #69, #70, #74 – #77, taking the latest release of each at the time of the change.
 
 ## [0.6.0] - 2026-11-13
 

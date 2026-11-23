@@ -140,7 +140,7 @@ help:
 	@echo "  make docker-ps         - list the stack's containers"
 
 # pin-base-images: re-resolve every tagged Dockerfile base image (FROM <image>:<tag>, e.g.
-# python:3.14-slim and ghcr.io/astral-sh/uv:<version>) to its current digest and rewrite the
+# python:3.15-slim and ghcr.io/astral-sh/uv:<version>) to its current digest and rewrite the
 # FROM lines as <image>:<tag>@sha256:<digest> — the format validate-quality's "Dockerfile base
 # image digest check" requires. The tags are read from the Dockerfile itself, so bumping a tag
 # there and running this pins the new one. Prints what changed (or that nothing did); review
