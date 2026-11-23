@@ -7,6 +7,15 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Changed
+
+- **Registry re-vendored from platform-gincommon `v2.7.0`** (`src/fastapicommon/metrics/registry.json`, byte for byte; was `v2.4.0`). Additive for every existing service; this library's own collectors are unchanged.
+  - **`commercial` added to the approved `domain` label vocabulary** (gincommon `v2.7.0`, #67). The Commercial domain services (`commercial-billing`, `commercial-entitlements`, `commercial-usage-metering`) identify with `OBSERVABILITY_DOMAIN=commercial`, which raised `ValueError` at startup before this change; their Tier 3 prefixes are `commercial_billing_*`, `commercial_entitlements_*`, `commercial_usage_metering_*`.
+  - **17 ratified `platform_audit_*` entries**, the `audit_delivery_lag` bucket preset and `platform-audit` in the `library` value set (gincommon `v2.5.0`, #61); help-text corrections to two of them (`v2.6.1`, #65).
+  - **`platform_outbox_oldest_pending_age` renamed `platform_outbox_oldest_pending_age_seconds`** (gincommon `v2.6.0`, #63; governance PA-D34). The old name stays as the registry's first `legacy` / `deprecated` entry (sunset: 30 days after the first release that deprecates it, or two production releases, whichever is longer; pending governance confirmation), so `fastapicommon-metricslint check` / `refs` now warn on it, and `refs --deny-deprecated` fails on it. Alerts on the old name should move to `_seconds` before the sunset.
+
+  `GINCOMMON_REF` bumped to `v2.7.0`; `docs/observability/metric-registry.md` regenerated via `make metrics-inventory`. The reference Prometheus rules are unchanged.
+
 ## [0.6.0] - 2026-11-13
 
 > **Versioning:** this release is **0.6.0**, a MINOR: additive only. The registry accepts a new `domain` value, `llm`, from platform-gincommon `v2.4.0`; the example image fixes `zlib1g` and `apt` advisories; `uv` and two CI actions are bumped. No API, setting or behaviour change for existing domains: from `0.5.x`, only the pin changes. An LLM platform service upgrades, then sets `OBSERVABILITY_DOMAIN=llm`.
