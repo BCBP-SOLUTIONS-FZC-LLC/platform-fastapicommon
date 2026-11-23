@@ -58,5 +58,6 @@ Watch it: `gh run list --workflow release.yml --limit 1`, then `gh run watch <id
 
 ## 4. Afterwards
 
-- `gh release view vX.Y.Z`, and confirm PyPI has it: `uv pip index versions platform-fastapicommon` or `pip index versions platform-fastapicommon` (needs the index credentials the services use).
-- Tell the user which consumers need to act: `platform-interop-tests`' `python-probe` (bump its pin); the services that asked for the change (for example the LLM service for a new registry domain: upgrade, set `OBSERVABILITY_DOMAIN`, re-test); for a security release, every service on the line.
+- `gh release view vX.Y.Z`, and confirm PyPI has it: `curl -s https://pypi.org/pypi/platform-fastapicommon/X.Y.Z/json` returns the release with its wheel and sdist (`uv` has no `pip index` subcommand).
+- `platform-interop-tests`' `python-probe` needs nothing: it takes this library as an editable path dependency on the sibling checkout, its `uv.lock` is gitignored, and interop CI checks out fastapicommon at the ref it is given (`release.yml` passes the tag). The release's *Cross-language compatibility* job already ran it against the tag.
+- Tell the user which consumers need to act: the services that asked for the change (for example the LLM service for a new registry domain: upgrade, set `OBSERVABILITY_DOMAIN`, re-test); for a security release, every service on the line.
