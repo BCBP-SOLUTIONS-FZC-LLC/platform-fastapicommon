@@ -104,9 +104,10 @@ def test_domain_vocabulary_is_pinned() -> None:
         "bff",
         "portal",
         "llm",
+        "commercial",
     )
     # The startup check (OBSERVABILITY_DOMAIN) accepts the newest value.
-    default_registry().check_identity("llm", "retrieval-generation", "prod")
+    default_registry().check_identity("commercial", "commercial-billing", "prod")
 
 
 def test_registry_without_identity_vocabularies_accepts_nothing() -> None:

@@ -333,11 +333,11 @@ Vendored byte for byte from `platform-gincommon/internal/obsregistry/registry.js
 | `required_labels` | per tier |
 | `prohibited_labels` / `prohibited_label_suffixes` | identifiers (`user_id`, `tenant_id`, `request_id`, `trace_id`, `ip`, `path`, ...) and `_id`, `_email`, `_ip`, `_uuid`, `_token` |
 | `exempt_prefixes` | runtime collectors (`go_`, `process_`, `promhttp_`, `python_`) |
-| `bucket_presets` | `request_duration`, `payload_size`, `dependency_request`, `message_processing`, `event_propagation`, `db_query`, `db_pool_acquire`, `lifecycle_event_lag` |
+| `bucket_presets` | `request_duration`, `payload_size`, `dependency_request`, `message_processing`, `event_propagation`, `db_query`, `db_pool_acquire`, `lifecycle_event_lag`, `audit_delivery_lag` |
 | `labels` | 26 label definitions |
-| `metrics` | 115 entries: 6 `approved`, 52 `proposed`, 57 `removed` (legacy). Tiers: 50 platform, 8 domain, 57 legacy. Owners of live entries: platform-events 23, platform-gincommon 17, platform-pgcommon 10, 8 ownerless (domain tier) |
+| `metrics` | 133 entries: 23 `approved`, 52 `proposed`, 1 `deprecated` (legacy), 57 `removed` (legacy). Tiers: 67 platform, 8 domain, 58 legacy. Owners of live entries: platform-events 23 (+1 deprecated legacy), platform-gincommon 17, platform-audit 17, platform-pgcommon 10, 8 ownerless (domain tier) |
 
-Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`, `tender_management`, `notifications`, `documents`, `bff`, `portal`, `llm`; `environment` ∈ `local`, `dev`, `test`, `staging`, `prod` (no aliases — `production` and `development` are rejected); `service` `^[a-z][a-z0-9_-]{0,62}$`; `route` Gin syntax (`/items/:item_id`, `*rest`) or `unknown`; `grpc_method` `/<pkg.Service>/<Method>` or `unknown`; `transport` ∈ `http`, `grpc`.
+Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`, `tender_management`, `notifications`, `documents`, `bff`, `portal`, `llm`, `commercial`; `environment` ∈ `local`, `dev`, `test`, `staging`, `prod` (no aliases — `production` and `development` are rejected); `service` `^[a-z][a-z0-9_-]{0,62}$`; `route` Gin syntax (`/items/:item_id`, `*rest`) or `unknown`; `grpc_method` `/<pkg.Service>/<Method>` or `unknown`; `transport` ∈ `http`, `grpc`.
 
 `ObservabilityRegistry` parsing is strict (unknown fields, duplicate names, undefined labels or presets are errors); a broken vendored registry fails import and the test suite.
 
