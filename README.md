@@ -777,7 +777,7 @@ docker run --rm -p 8080:8080 -e APP_ENV=prod -e OBSERVABILITY_DOMAIN=iam -e OTEL
   platform-fastapicommon-example:local
 ```
 
-Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.7` + `python:3.14-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.14-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
+Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.9` + `python:3.15-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.15-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
 
 ### Health
 

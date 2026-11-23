@@ -30,7 +30,7 @@ echo "::group::Image size check (linux/amd64)"
 # .Size is the UNCOMPRESSED size on CI's runners (classic image store) but the
 # compressed size under Docker Desktop's containerd store (about 60 MB here), so
 # a local run is far more lenient than CI. Measured uncompressed (linux/amd64):
-# python:3.14-slim is ~120 MB, plus fastapi/starlette/pydantic, grpcio (16 MB,
+# python:3.15-slim is ~120 MB, plus fastapi/starlette/pydantic, grpcio (16 MB,
 # needed by the OTLP exporter), opentelemetry and plain uvicorn: ~154 MB. The
 # limit (about 10% headroom) catches regressions: build tooling, uv, pip, tests,
 # a virtualenv or uvicorn[standard] leaking into the runtime stage. It is above
