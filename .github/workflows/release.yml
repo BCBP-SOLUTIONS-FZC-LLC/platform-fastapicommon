@@ -611,7 +611,7 @@ jobs:
           bash .github/scripts/image-fingerprint.sh "${IMAGE_NAME}@${IMAGE_DIGEST}" "${TRIVY_FP}" "${SMOKE_FP}"
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Keyless signing via Sigstore OIDC — no long-lived key to rotate or leak.
       - name: Sign image with Cosign
@@ -735,7 +735,7 @@ jobs:
         run: bash .github/scripts/release-checksums.sh
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Signed after every gate has passed; the bundle (certificate,
       # signature, Rekor entry) ships as a release asset.
