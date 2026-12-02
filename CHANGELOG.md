@@ -7,7 +7,9 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
-> **Versioning:** a MINOR: additive. Tracks the platform-gincommon change for the Workflow Engine's PG-1 and PG-3.
+## [0.8.0] - 2026-12-02
+
+> **Versioning:** this release is **0.8.0**, a MINOR: additive only. A field error can carry an optional machine-readable `code`, and `StrictModel` refuses unknown body fields, matching platform-gincommon `v2.8.0`; locked dependencies move to their latest releases. No change for existing services: from `0.7.x` only the pin changes. The registry is unchanged (still platform-gincommon `v2.7.0`'s).
 
 ### Added
 
@@ -825,7 +827,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.4.1...v0.5.0

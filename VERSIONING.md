@@ -39,13 +39,14 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
-| `0.7.x` | **Current** (from `v0.7.0`, 2026-11-23) | `platform-fastapicommon==0.7.0` | Active |
-| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.7.x` (additive) |
-| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.7.x` (additive) |
-| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.7.x` (Python ≥ 3.12; otherwise additive) |
-| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.7.x` (Python ≥ 3.12; otherwise additive) |
-| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.7.x` |
-| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.7.x` |
+| `0.8.x` | **Current** (from `v0.8.0`, 2026-12-02) | `platform-fastapicommon==0.8.0` | Active |
+| `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.8.x` (additive) |
+| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.8.x` (additive) |
+| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.8.x` (additive) |
+| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.8.x` (Python ≥ 3.12; otherwise additive) |
+| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.8.x` (Python ≥ 3.12; otherwise additive) |
+| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.8.x` |
+| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.8.x` |
 
 Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` ships, a new MAJOR line gives the previous major **security fixes only** for a period the platform team defines (typically 6 months).
 
@@ -54,15 +55,15 @@ Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` s
 Pin in your service's `pyproject.toml` / requirements:
 
 ```bash
-pip install "platform-fastapicommon==0.7.0"          # or "platform-fastapicommon[grpc]==0.7.0"
-uv add "platform-fastapicommon[grpc]==0.7.0"
+pip install "platform-fastapicommon==0.8.0"          # or "platform-fastapicommon[grpc]==0.8.0"
+uv add "platform-fastapicommon[grpc]==0.8.0"
 ```
 
 | Pin style | Use when |
 |-----------|----------|
-| `==0.7.0` | Production; exact reproducibility (recommended while `0.y.z`) |
-| `~=0.7.0` | Production; accept PATCH updates on `0.7.x` |
-| `>=0.7,<0.8` | The same, written as a range |
+| `==0.8.0` | Production; exact reproducibility (recommended while `0.y.z`) |
+| `~=0.8.0` | Production; accept PATCH updates on `0.8.x` |
+| `>=0.8,<0.9` | The same, written as a range |
 | unpinned / `>=0.4` | Experiments only; never in production, especially pre-1.0 |
 
 pip resolves versions from **[PyPI](https://pypi.org/project/platform-fastapicommon/)**. The distribution is `platform-fastapicommon`; the import is `fastapicommon` (`fastapicommon` alone was rejected by PyPI as too similar to an unrelated package).
@@ -164,6 +165,7 @@ The files on PyPI are byte-identical to the release's wheel and sdist (`SHA256SU
 | `0.5.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.3.0` (adds the `bff` and `portal` registry domains) |
 | `0.6.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.4.0` (adds the `llm` registry domain) |
 | `0.7.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` (adds the `commercial` registry domain and the `platform_audit_*` entries) |
+| `0.8.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` registry (unchanged); field-error `code` and strict binding track `v2.8.0` |
 
 Consumer services must run a Python version this package's `requires-python` allows. Raising the floor changes `requires-python` and the CI matrix together, and is a MAJOR-level change after `1.0.0`.
 
