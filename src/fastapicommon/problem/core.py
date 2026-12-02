@@ -162,6 +162,9 @@ class FieldError:
 
     field: str
     message: str
+    #: Optional stable machine-readable code (upper snake case, e.g. ``DUPLICATE_SEQUENCE_FLOW``);
+    #: sent as ``code`` only when set.
+    code: str | None = None
 
 
 # --- extension members (RFC 9457 §3.2; gincommon problem/extensions.go) ---
@@ -312,7 +315,7 @@ def build_problem(
     if tenant_id:
         body["tenantId"] = tenant_id
     body["timestamp"] = utc_timestamp(timestamp)
-    fields = [{"field": f.field, "message": f.message} for f in validation_errors]
+    fields = [_field_json(f) for f in validation_errors]
     if fields and not internal:
         body["validationErrors"] = fields
     if not internal:
@@ -371,6 +374,13 @@ def is_problem_content_type(value: str | None) -> bool:
     return bool(value) and value.split(";", 1)[0].strip().lower() == PROBLEM_MEDIA_TYPE  # type: ignore[union-attr]
 
 
+def _field_json(f: FieldError) -> dict[str, str]:
+    out = {"field": f.field, "message": f.message}
+    if f.code:
+        out["code"] = f.code
+    return out
+
+
 def parse_problem(body: Mapping[str, Any], status: int | None = None) -> Problem:
     """Parse a decoded problem body; ``status`` fills a missing ``status`` member. Members it
     does not recognise are kept in ``Problem.extensions`` (Go: ``Decode`` / ``FromResponse``),
@@ -378,7 +388,11 @@ def parse_problem(body: Mapping[str, Any], status: int | None = None) -> Problem
     server's extensions do not break older clients. A standard member in another letter case
     (``"Status"``) is neither read nor kept."""
     fields = tuple(
-        FieldError(str(f.get("field", "")), str(f.get("message", "")))
+        FieldError(
+            str(f.get("field", "")),
+            str(f.get("message", "")),
+            str(f["code"]) if f.get("code") else None,
+        )
         for f in body.get("validationErrors") or ()
         if isinstance(f, Mapping)
     )

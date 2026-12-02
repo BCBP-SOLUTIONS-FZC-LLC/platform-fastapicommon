@@ -220,3 +220,59 @@ def test_client_parsing() -> None:
     resp.headers = {"content-type": "application/json"}
     assert problem_from_response(resp) is None
     assert not is_problem_content_type(None)
+
+
+def test_field_error_code_sent_only_when_set() -> None:
+    body = build_problem(
+        TYPE_VALIDATION_FAILED,
+        validation_errors=[FieldError("a", "m", "DUPLICATE_SEQUENCE_FLOW"), FieldError("b", "m")],
+    )
+    assert body["validationErrors"] == [
+        {"field": "a", "message": "m", "code": "DUPLICATE_SEQUENCE_FLOW"},
+        {"field": "b", "message": "m"},
+    ]
+    parsed = parse_problem(body)
+    assert [f.code for f in parsed.validation_errors] == ["DUPLICATE_SEQUENCE_FLOW", None]
+
+
+def test_strict_model_unknown_fields() -> None:
+    from pydantic import ValidationError
+
+    from fastapicommon.problem import StrictModel
+
+    class Item(StrictModel):
+        sku: str
+
+    class Req(StrictModel):
+        title: str
+        items: list[Item] = []
+
+    fields = {"title": "x", "zeta": 1, "alpha": 2, "items": [{"sku": "s", "skuu": 1}]}
+    with pytest.raises(ValidationError) as ei:
+        Req.model_validate(fields)
+    detail, out = validation_problem_parts(ei.value.errors())
+    assert detail is None
+    assert out == [
+        FieldError("alpha", "is not a known field"),
+        FieldError("items[0].skuu", "is not a known field"),
+        FieldError("zeta", "is not a known field"),
+    ]
+    many = {"title": "x", **{f"u{i:02d}": 1 for i in range(30)}}
+    with pytest.raises(ValidationError) as ei:
+        Req.model_validate(many)
+    assert len(validation_problem_parts(ei.value.errors())[1]) == 20
+
+
+def test_uuid_of_wrong_type_is_not_an_array() -> None:
+    from uuid import UUID
+
+    from pydantic import BaseModel, ValidationError
+
+    class M(BaseModel):
+        ref: UUID
+
+    with pytest.raises(ValidationError) as ei:
+        M.model_validate({"ref": 5})
+    assert validation_problem_parts(ei.value.errors())[1] == [
+        FieldError("ref", "must be a valid UUID")
+    ]
