@@ -13,6 +13,10 @@ from fastapicommon.problem.core import FieldError
 DETAIL_EMPTY_BODY = "The request body is empty."
 DETAIL_INVALID_JSON = "The request body is not valid JSON."
 
+#: Unknown fields a strict body names at most (gincommon ``MaxUnknownFields``).
+MAX_UNKNOWN_FIELDS = 20
+MESSAGE_UNKNOWN_FIELD = "is not a known field"
+
 _LOCATIONS = {"body", "query", "path", "header", "cookie"}
 
 _TYPE_MESSAGES = {
@@ -32,6 +36,7 @@ _TYPE_MESSAGES = {
     "dict_type": "must be an object",
     "model_type": "must be an object",
     "model_attributes_type": "must be an object",
+    "extra_forbidden": MESSAGE_UNKNOWN_FIELD,
     "uuid_type": "must be a valid UUID",
     "uuid_parsing": "must be a valid UUID",
     "url_type": "must be a valid URL",
@@ -105,4 +110,10 @@ def validation_problem_parts(
         and tuple(errs[0].get("loc", ())) == ("body",)
     ):
         return DETAIL_EMPTY_BODY, []
-    return None, [FieldError(field_path(e.get("loc", ())), field_message(e)) for e in errs]
+    known = [e for e in errs if e.get("type") != "extra_forbidden"]
+    unknown = sorted(
+        {field_path(e.get("loc", ())) for e in errs if e.get("type") == "extra_forbidden"}
+    )[:MAX_UNKNOWN_FIELDS]
+    fields = [FieldError(field_path(e.get("loc", ())), field_message(e)) for e in known]
+    fields += [FieldError(f, MESSAGE_UNKNOWN_FIELD) for f in unknown]
+    return None, fields

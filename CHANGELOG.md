@@ -7,6 +7,13 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+> **Versioning:** a MINOR: additive. Tracks the platform-gincommon change for the Workflow Engine's PG-1 and PG-3.
+
+### Added
+
+- **`FieldError.code`** (PG-1): optional machine-readable code, in `validationErrors[].code` only when set; `parse_problem` reads it.
+- **`fastapicommon.problem.StrictModel`** (PG-3): body base model with `extra="forbid"`; unknown fields map to `is not a known field` (sorted, at most 20). Data after the JSON value was already a 400 invalid-JSON problem. PG-2 (UUID reported as an array) does not occur: pydantic reports `must be a valid UUID`.
+
 ### Changed
 
 - **Dependencies consolidated** (Dependabot #82-#90): `grpcio` and `grpcio-tools` 1.85.1 → 1.86.0 (latest; `setuptools` is no longer locked), `pytest-asyncio` 1.4.1.post1 → 1.5.0 (`uv.lock`); `packaging` 26.4 and `tomlkit` 0.15.3 (`build-constraints.txt`); `astral-sh/uv` 0.13.9 → 0.13.10 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.0, `sigstore/cosign-installer` 4.1.4, `github/codeql-action/upload-sarif` 4.39.5. Every other locked package moved to its latest release (`uv lock --upgrade`: OpenTelemetry 1.45.3 / 0.66b3, httpx 0.29.0, uvicorn 0.55.0, ...); the `pyproject.toml` floors are unchanged.

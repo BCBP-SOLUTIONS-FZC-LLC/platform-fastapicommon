@@ -73,9 +73,14 @@ return problem_response(request, TYPE_CONFLICT, detail="...", extensions={"recor
 | `greater_than_equal` / `less_than_equal` / `greater_than` / `less_than` | `must be at least N` / `must be at most N` / `must be greater than N` / `must be less than N` |
 | `literal_error` / `enum` | `must be one of: a, b` |
 | `*_type` / `*_parsing` | `must be a string`, `must be an integer`, `must be a number`, `must be a boolean`, `must be an array`, `must be an object`, `must be a valid UUID`, `must be a valid URL`, `must be a valid date-time` |
+| `extra_forbidden` (a `StrictModel` body) | `is not a known field` (sorted, at most 20) |
 | anything else | `is invalid` |
 
 Field paths drop the location (`body`, `query`, ...) and render indexes as `items[0].sku`. Malformed JSON is `The request body is not valid JSON.`, and a missing body is `The request body is empty.`. A message never echoes the rejected value.
+
+A `FieldError` may carry an optional `code` (`FieldError("a", "m", "DUPLICATE_SEQUENCE_FLOW")`), sent as `"code"` only when set.
+
+Derive a body model from `fastapicommon.problem.StrictModel` (`extra="forbid"`) to refuse unknown fields, so a misspelt field is not silently dropped (gincommon's `StrictShouldBindJSON`); data after the JSON value is already refused as invalid JSON. A UUID of the wrong JSON type is `must be a valid UUID` (pydantic's `uuid_type`), so gincommon's "must be an array" defect (PG-2) never existed here.
 
 ## Logging
 
