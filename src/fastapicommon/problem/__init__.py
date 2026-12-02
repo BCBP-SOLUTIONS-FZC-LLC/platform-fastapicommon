@@ -40,6 +40,7 @@ from fastapicommon.problem.core import (
     utc_timestamp,
     valid_extension_name,
 )
+from fastapicommon.problem.strict import StrictModel
 
 __all__ = [
     "CODE_REQUEST_TIMEOUT",
@@ -65,6 +66,7 @@ __all__ = [
     "TYPE_UNSUPPORTED_MEDIA_TYPE",
     "TYPE_VALIDATION_FAILED",
     "FieldError",
+    "StrictModel",
     "Problem",
     "ProblemType",
     "build_problem",

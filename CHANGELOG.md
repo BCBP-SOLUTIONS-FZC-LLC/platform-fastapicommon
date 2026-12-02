@@ -7,6 +7,13 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+> **Versioning:** a MINOR: additive. Tracks the platform-gincommon change for the Workflow Engine's PG-1 and PG-3.
+
+### Added
+
+- **`FieldError.code`** (PG-1): optional machine-readable code, in `validationErrors[].code` only when set; `parse_problem` reads it.
+- **`fastapicommon.problem.StrictModel`** (PG-3): body base model with `extra="forbid"`; unknown fields map to `is not a known field` (sorted, at most 20). Data after the JSON value was already a 400 invalid-JSON problem. PG-2 (UUID reported as an array) does not occur: pydantic reports `must be a valid UUID`.
+
 ## [0.7.0] - 2026-11-23
 
 > **Versioning:** this release is **0.7.0**, a MINOR: additive only. The registry is re-vendored from platform-gincommon `v2.7.0`: a new `domain` value, `commercial`, 17 ratified `platform_audit_*` entries, and `platform_outbox_oldest_pending_age` deprecated in favour of `…_seconds`; locked dependencies move to their latest releases and the example image to `python:3.15-slim`. No API, setting or behaviour change for existing services: from `0.6.x`, only the pin changes. A Commercial domain service upgrades, then sets `OBSERVABILITY_DOMAIN=commercial`; alerts on the old outbox metric name move to `_seconds` before its sunset.
