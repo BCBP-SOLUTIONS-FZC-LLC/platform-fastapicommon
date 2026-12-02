@@ -45,8 +45,14 @@ ARG SOURCE_DATE_EPOCH
 # are removed so they do not vary the image between builds.
 # CVE-2026-76844, CVE-2026-85091 (zlib): zlib1g 1:1.3.dfsg+really1.3.1-1+b1 ->
 # 1:1.3.dfsg+really1.3.1-1+deb13u1.
+# CVE-2026-124851 (zstd): libzstd1 1.5.7+dfsg-1 -> 1.5.7+dfsg-1+deb13u1.
+# CVE-2026-135901 (shadow): login.defs, passwd 1:4.17.4-2 -> 1:4.17.4-2+deb13u1.
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+    && apt-get install --yes --no-install-recommends \
+        zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
+        libzstd1=1.5.7+dfsg-1+deb13u1 \
+        login.defs=1:4.17.4-2+deb13u1 \
+        passwd=1:4.17.4-2+deb13u1 \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
         /var/cache/ldconfig/aux-cache
 
