@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Changed
+
+- **Dependencies consolidated** (Dependabot #94, #95): `astral-sh/uv` 0.13.10 → 0.13.13 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.0 → 10.4.1.
+
 ## [0.8.0] - 2026-12-02
 
 > **Versioning:** this release is **0.8.0**, a MINOR: additive only. A field error can carry an optional machine-readable `code`, and `StrictModel` refuses unknown body fields, matching platform-gincommon `v2.8.0`; locked dependencies move to their latest releases. No change for existing services: from `0.7.x` only the pin changes. The registry is unchanged (still platform-gincommon `v2.7.0`'s).

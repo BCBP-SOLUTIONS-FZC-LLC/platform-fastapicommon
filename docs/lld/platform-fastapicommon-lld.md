@@ -1087,7 +1087,7 @@ Example service / local stack only: `APP_PORT` (8080), the stack ports in `.env-
 
 ### 13.2 Example image
 
-Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.10`, `python:3.15-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements (`uv export --extra grpc --extra examples`) and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, and reproducible layers (`SOURCE_DATE_EPOCH`). The smoke gate (`smoke-tests.sh`) requires an image of at most **170 MB** uncompressed (measured 159 MB in CI; gincommon's 150 MB budgets a Go binary, OQ-13), a startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, a non-root user and no pip, then runs `tests/e2e` against the image.
+Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.13`, `python:3.15-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements (`uv export --extra grpc --extra examples`) and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, and reproducible layers (`SOURCE_DATE_EPOCH`). The smoke gate (`smoke-tests.sh`) requires an image of at most **170 MB** uncompressed (measured 159 MB in CI; gincommon's 150 MB budgets a Go binary, OQ-13), a startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, a non-root user and no pip, then runs `tests/e2e` against the image.
 
 ### 13.3 Compatibility and release gates
 

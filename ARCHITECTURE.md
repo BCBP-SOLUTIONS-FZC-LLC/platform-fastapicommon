@@ -966,7 +966,7 @@ There is no background thread of the library's own beyond OpenTelemetry's batch 
 | `SHA256SUMS` + `SHA256SUMS.sigstore.json` (Cosign `sign-blob`) | `release.yml` `publish` | release consumers |
 | Example image (semver tags `X.Y.Z` / `X.Y` / `X`, never `latest`), Cosign-signed by digest, SBOM + provenance | `release.yml` `push` (`ci.yml` pushes branch / `sha-` tags) | CI smoke gate only |
 
-Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.10`, `python:3.15-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, with a Python `HEALTHCHECK` on `/health` and reproducible layers (`SOURCE_DATE_EPOCH`). Budget: 170 MB uncompressed (159 MB in CI).
+Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.13`, `python:3.15-slim`; `make pin-base-images`): the builder installs exactly the locked, hash-checked requirements and the wheel; the runtime drops pip, ensurepip, IDLE, Tk, turtle demos and pydoc data, runs as numeric `USER 10001:10001`, with a Python `HEALTHCHECK` on `/health` and reproducible layers (`SOURCE_DATE_EPOCH`). Budget: 170 MB uncompressed (159 MB in CI).
 
 ### Versioning
 
