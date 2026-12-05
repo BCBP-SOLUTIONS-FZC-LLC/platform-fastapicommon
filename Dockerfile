@@ -46,6 +46,8 @@ ARG SOURCE_DATE_EPOCH
 # CVE-2026-76844, CVE-2026-85091 (zlib): zlib1g 1:1.3.dfsg+really1.3.1-1+b1 ->
 # 1:1.3.dfsg+really1.3.1-1+deb13u1.
 # CVE-2026-124851 (zstd): libzstd1 1.5.7+dfsg-1 -> 1.5.7+dfsg-1+deb13u1.
+# CVE-2026-107494, CVE-2026-124709 (openssl): libssl3t64, openssl, openssl-provider-legacy
+# 3.5.9-1~deb13u1 -> 3.5.10-1~deb13u1.
 # CVE-2026-135901 (shadow): login.defs, passwd 1:4.17.4-2 -> 1:4.17.4-2+deb13u1.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
@@ -53,6 +55,9 @@ RUN apt-get update \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         login.defs=1:4.17.4-2+deb13u1 \
         passwd=1:4.17.4-2+deb13u1 \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
         /var/cache/ldconfig/aux-cache
 

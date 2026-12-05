@@ -9,7 +9,7 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ### Security
 
-- **Example image re-pinned** (`python:3.15-slim` digest) to pick up the OpenSSL 3.5.10 fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.
+- **Example image re-pinned** (`python:3.15-slim` digest) and `libssl3t64` / `openssl` / `openssl-provider-legacy` pinned to 3.5.10-1~deb13u1 for the OpenSSL fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.
 
 ### Changed
 
