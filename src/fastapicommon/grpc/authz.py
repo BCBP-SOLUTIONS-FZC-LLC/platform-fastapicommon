@@ -13,6 +13,7 @@ identity and pass through, as probes do over HTTP. All four call arities are cov
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -208,20 +209,31 @@ def _permission_check(action: str, resource: str, authorizer: Authorizer) -> _Ch
         if rpc.identity_rejection is not None or not rpc.user_id or not rpc.tenant_id:
             # Never ask the policy about an unverified or anonymous identity.
             return grpc.StatusCode.UNAUTHENTICATED, "missing or invalid identity"
-        try:
-            result = authorizer.authorize(rpc, action, resource)
-        except Exception as exc:
-            return denial_for(exc)
-        if not inspect.isawaitable(result):
-            return None
+        is_async = inspect.iscoroutinefunction(authorizer.authorize)
         if not aio:
-            result.close()  # type: ignore[attr-defined]  # never awaited: nothing to await it
-            _logger.error("authz: an async authorizer needs a grpc.aio async handler")
-            return grpc.StatusCode.INTERNAL, "internal server error"
+            if is_async:
+                # A coroutine cannot be awaited on a threaded server: say so on every call.
+                _logger.error("authz: an async authorizer needs a grpc.aio async handler")
+                return grpc.StatusCode.INTERNAL, "internal server error"
+            try:
+                result = authorizer.authorize(rpc, action, resource)
+            except Exception as exc:
+                return denial_for(exc)
+            if inspect.isawaitable(result):
+                result.close()  # type: ignore[attr-defined]  # never awaited
+                _logger.error("authz: an async authorizer needs a grpc.aio async handler")
+                return grpc.StatusCode.INTERNAL, "internal server error"
+            return None
 
         async def finish() -> _Denial | None:
             try:
-                await result
+                if is_async:
+                    await authorizer.authorize(rpc, action, resource)
+                else:
+                    # A sync policy must not block the event loop; to_thread copies the context.
+                    result = await asyncio.to_thread(authorizer.authorize, rpc, action, resource)
+                    if inspect.isawaitable(result):
+                        await result
             except Exception as exc:
                 return denial_for(exc)
             return None

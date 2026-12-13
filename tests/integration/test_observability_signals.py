@@ -307,7 +307,9 @@ def test_metrics_handler_error_is_logged_once(
     assert client.get("/metrics").status_code == 500
     assert client.get("/metrics").status_code == 500
     (entry,) = _by_msg(_entries(capsys), "metrics handler error")
-    assert entry["error"] == "RuntimeError: collector exploded"
+    # The type only: a collector error may carry label values built from client input.
+    assert entry["error"] == "RuntimeError"
+    assert "collector exploded" not in str(entry)
     monkeypatch.setattr(router, "_MAX_TRACKED_ERRORS", 1)
     router._log_metrics_error("another")  # evicts the oldest tracked error
     assert list(router._last_logged) == ["another"]

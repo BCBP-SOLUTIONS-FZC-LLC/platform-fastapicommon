@@ -41,7 +41,8 @@ if [ "$installed" != "$want" ]; then
   exit 1
 fi
 (cd "$venv" && "$venv/venv/bin/python" -c 'import fastapicommon.bootstrap, fastapicommon.problem, fastapicommon.metrics')
-echo "  ✔  wheel installs fastapicommon ${installed}; its modules import"
+(cd "$venv" && "$venv/venv/bin/python" -c 'import pathlib, fastapicommon; assert (pathlib.Path(fastapicommon.__file__).parent / "py.typed").is_file(), "py.typed (PEP 561) is missing from the wheel"')
+echo "  ✔  wheel installs fastapicommon ${installed}; its modules import; py.typed shipped"
 
 (cd dist && sha256sum -- * > ../SHA256SUMS)
 echo "  ✔  SHA256SUMS:"

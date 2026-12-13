@@ -339,3 +339,61 @@ async def test_aio_stream_message_bytes_are_summed() -> None:
     assert _size_sum(registry, "response", "/t.Z/BI") == 2 * size
     assert _size_sum(registry, "request", "/t.Z/CS") == 2 * size
     assert _size_sum(registry, "response", "/t.Z/CS") == 2 + 10
+
+
+def test_finish_survives_a_close_from_another_context_and_is_idempotent() -> None:
+    """Regression: a stream closed by another task / thread raised ValueError in the context reset,
+    which skipped ending the span (never exported, OTel context left attached)."""
+    import contextvars
+
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from fastapicommon.grpc.server import _UnaryRpc
+    from fastapicommon.telemetry import TracingConfig, flush_tracing, init_tracing
+
+    exporter = InMemorySpanExporter()
+    init_tracing(TracingConfig(service_name="svc", endpoint="", sample_ratio=1.0), exporter)
+
+    class Ctx:
+        def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+            return IDENTITY
+
+        def code(self) -> None:
+            return None
+
+    context = Ctx()
+    started_in = contextvars.copy_context()  # keeps the test's own Context clean
+    rpc = started_in.run(_UnaryRpc, "/t.S/X", context)
+    contextvars.copy_context().run(rpc.finish, context, None, None)  # closed in another Context
+    contextvars.copy_context().run(rpc.finish, context, None, None)  # a second close is a no-op
+    flush_tracing()
+    spans = exporter.get_finished_spans()
+    assert [s.name for s in spans] == ["/t.S/X"]  # ended exactly once
+
+
+async def test_aio_a_stream_closed_while_suspended_is_recorded_as_canceled() -> None:
+    """The aio generator had no GeneratorExit branch: a cancelled stream was logged as OK."""
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+
+    async def ticks(request: bytes, context: Any) -> AsyncIterator[bytes]:
+        while True:
+            yield b"t"
+
+    from fastapicommon.grpc.server import _wrap_async
+
+    class Ctx:
+        def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+            return IDENTITY
+
+        def code(self) -> None:
+            return None
+
+        def time_remaining(self) -> None:
+            return None
+
+    handler = _wrap_async(grpc.unary_stream_rpc_method_handler(ticks, _ident, _ident), "/t.S/T", "")
+    stream = handler.unary_stream(b"x", Ctx())
+    assert await stream.__anext__() == b"t"
+    await stream.aclose()
+    assert _count(registry, "/t.S/T", "Canceled") == 1

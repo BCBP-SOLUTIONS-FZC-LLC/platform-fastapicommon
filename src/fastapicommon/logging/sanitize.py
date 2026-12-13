@@ -62,10 +62,17 @@ def sanitize_fields(fields: Mapping[str, Any]) -> dict[str, Any]:
     return {k: (REDACTED if is_sensitive_log_key(k) else v) for k, v in fields.items()}
 
 
+_BIDI = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
 def sanitize_log_value(value: str, max_bytes: int = MAX_LOG_VALUE_BYTES) -> str:
     """``value`` without control characters, truncated to ``max_bytes`` UTF-8 bytes at a
     character boundary (Go ``SanitizeString`` / ``sanitizeLogValue``)."""
-    cleaned = "".join(ch for ch in value if unicodedata.category(ch) != "Cc")
+    # Cc (controls), the line / paragraph separators U+2028 / U+2029 (Zl / Zp) and the bidi
+    # override / isolate controls: some log viewers treat them as newlines or reorder the text.
+    cleaned = "".join(
+        ch for ch in value if unicodedata.category(ch) not in ("Cc", "Zl", "Zp") and ch not in _BIDI
+    )
     return truncate_utf8(cleaned, max_bytes)
 
 

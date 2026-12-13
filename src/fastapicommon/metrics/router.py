@@ -8,7 +8,6 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from starlette.responses import Response
 
 from fastapicommon.logging import get_logger
-from fastapicommon.logging.sanitize import sanitize_log_value
 from fastapicommon.metrics.platform import metrics_registry
 
 metrics_router = APIRouter()
@@ -42,6 +41,8 @@ async def metrics() -> Response:
     except Exception as exc:
         # prometheus_client cannot serve a partial page (Go: promhttp.ContinueOnError), so the
         # scrape fails; the error is logged, rate-limited, as Go does.
-        _log_metrics_error(sanitize_log_value(f"{type(exc).__name__}: {exc}"))
+        _log_metrics_error(
+            type(exc).__name__
+        )  # the type only: a collector error may carry label data
         return Response(status_code=500, content=b"metrics collection failed\n")
     return Response(content=body, media_type=CONTENT_TYPE_LATEST)

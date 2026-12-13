@@ -413,6 +413,7 @@ build:
 		VIRTUAL_ENV="$$venv/venv" $(UV) pip install --quiet dist/*.whl && \
 		cd "$$venv" && "$$venv/venv/bin/python" -c "import importlib.metadata, fastapicommon; \
 			import fastapicommon.bootstrap, fastapicommon.problem, fastapicommon.metrics; \
+			import pathlib; assert (pathlib.Path(fastapicommon.__file__).parent / 'py.typed').is_file(), 'py.typed missing'; \
 			assert fastapicommon.__version__ == importlib.metadata.version('platform-fastapicommon'), fastapicommon.__version__; \
 			print('fastapicommon', fastapicommon.__version__)"
 	@echo "OK"

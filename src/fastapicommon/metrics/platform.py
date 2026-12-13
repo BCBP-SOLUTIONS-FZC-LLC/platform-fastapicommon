@@ -420,15 +420,18 @@ class PlatformMetrics:
         spec = self._spec("platform_build_info", "gauge")
         self.build_info.labels(*self._const, *(identity.value_of(n) for n in spec.labels)).set(1)
         self._build_info_labels = spec.labels
+        self._build_info_values = tuple(identity.value_of(n) for n in spec.labels)
 
         self.collector = _WithoutCreatedSeries(self._built)
 
     def set_version(self, identity: MetricsIdentity) -> None:
         """Relabel ``platform_build_info`` with ``identity``'s version (Go ``upgradeVersion``)."""
-        self.build_info.clear()
-        self.build_info.labels(
-            *self._const, *(identity.value_of(n) for n in self._build_info_labels)
-        ).set(1)
+        new = tuple(identity.value_of(n) for n in self._build_info_labels)
+        # Publish the new series before removing the old one: a concurrent scrape always sees one.
+        self.build_info.labels(*self._const, *new).set(1)
+        if new != self._build_info_values:
+            self.build_info.remove(*self._const, *self._build_info_values)
+            self._build_info_values = new
 
     # -- builders (a missing/mistyped entry is a defect in this package and raises) -------------
 

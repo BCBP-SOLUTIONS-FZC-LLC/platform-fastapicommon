@@ -318,6 +318,7 @@ class _UnaryRpc:
         self.start = time.perf_counter()
         self.error: BaseException | None = None
         self.unclassified = False
+        self.finished = False
         self.cancelled_code: str | None = None
 
     def tally_in(self, items: Iterator[Any]) -> Iterator[Any]:
@@ -347,6 +348,9 @@ class _UnaryRpc:
         """Record the outcome. Each step is guarded so a failing one (a metric, a logger) never
         leaves the RequestContext or OTel context bound on a reused worker thread, nor the span
         unended."""
+        if self.finished:  # a stream closed twice (cancel, then the generator's finaliser)
+            return
+        self.finished = True
         duration = time.perf_counter() - self.start
         if self.cancelled_code is not None:
             code, panicked = self.cancelled_code, False
@@ -362,7 +366,12 @@ class _UnaryRpc:
                 with contextlib.suppress(Exception):
                     _log_grpc_request(self.method, code, duration, self.rpc_context)
         finally:
-            reset_request_context(self.token)
+            # A stream can be closed by another task or thread than the one that started it
+            # (an async generator's finaliser, a generator collected elsewhere): the token then
+            # belongs to a different Context and cannot be reset. That must not skip ending the
+            # span below, nor leak it.
+            with contextlib.suppress(ValueError):
+                reset_request_context(self.token)
             try:
                 _finish_server_span(self.span, code, self.error if panicked else None)
             finally:
@@ -597,7 +606,7 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
                     async for item in behavior(arg, context):
                         rpc.sent += proto_message_size(item)
                         yield item
-                except asyncio.CancelledError:
+                except (asyncio.CancelledError, GeneratorExit):
                     rpc.cancelled(context)
                     raise
                 except Exception as exc:
