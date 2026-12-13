@@ -419,8 +419,16 @@ class PlatformMetrics:
         # platform_build_info's declared labels (e.g. version) are identity values too.
         spec = self._spec("platform_build_info", "gauge")
         self.build_info.labels(*self._const, *(identity.value_of(n) for n in spec.labels)).set(1)
+        self._build_info_labels = spec.labels
 
         self.collector = _WithoutCreatedSeries(self._built)
+
+    def set_version(self, identity: MetricsIdentity) -> None:
+        """Relabel ``platform_build_info`` with ``identity``'s version (Go ``upgradeVersion``)."""
+        self.build_info.clear()
+        self.build_info.labels(
+            *self._const, *(identity.value_of(n) for n in self._build_info_labels)
+        ).set(1)
 
     # -- builders (a missing/mistyped entry is a defect in this package and raises) -------------
 
@@ -555,17 +563,51 @@ _state = _State()
 _lock = threading.Lock()
 
 
+class MetricsIdentityMismatchError(ValueError):
+    """Metrics are already initialized with a different domain, service, environment or build
+    version (Go ``ErrIdentityMismatch``): the process emits one identity, so a second one would
+    otherwise be silently dropped. The message names the first field that differs."""
+
+
+def _identity_mismatch(new: MetricsIdentity, established: MetricsIdentity) -> str | None:
+    """The first differing field, else ``None``. An ``unknown`` build version is compatible with
+    any version in either order (Go ``Options.mismatch``)."""
+    version = (
+        established.version
+        if DEFAULT_VERSION in (new.version, established.version)
+        else new.version
+    )
+    for name, got, want in (
+        ("domain", new.domain, established.domain),
+        ("service", new.service, established.service),
+        ("environment", new.environment, established.environment),
+        ("version", version, established.version),
+    ):
+        if got != want:
+            return f"{name} {got!r}, already initialized with {want!r}"
+    return None
+
+
 def init_metrics(options: MetricsOptions, *, registry: CollectorRegistry | None = None) -> None:
     """Initialize metrics under the observability standard (Go ``MustInitFromConfig``).
 
     Raises ``ValueError`` on a missing domain or an identity the registry rejects. Without
-    ``registry`` the first successful call in the process wins (later calls only validate) and
-    collectors go on prometheus_client's default ``REGISTRY``. With ``registry`` (tests) the
+    ``registry`` the first successful call in the process establishes the identity: a later call
+    with the same identity is a no-op (a real build version upgrades an established ``unknown``),
+    a different one raises :class:`MetricsIdentityMismatchError`. With ``registry`` (tests) the
     active collectors are replaced and registered there.
     """
     identity = resolve_metrics_options(options)
     with _lock:
         if registry is None and _state.initialized:
+            established = _state.identity
+            assert established is not None and _state.platform is not None
+            mismatch = _identity_mismatch(identity, established)
+            if mismatch is not None:
+                raise MetricsIdentityMismatchError(f"metrics: {mismatch}")
+            if established.version == DEFAULT_VERSION and identity.version != DEFAULT_VERSION:
+                _state.platform.set_version(identity)
+                _state.identity = identity
             return
         target = registry if registry is not None else REGISTRY
         platform = PlatformMetrics(identity, default_registry())

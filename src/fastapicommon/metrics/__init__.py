@@ -12,6 +12,7 @@ from fastapicommon.metrics.api import (
 from fastapicommon.metrics.middleware import PrometheusMiddleware
 from fastapicommon.metrics.platform import (
     MetricsIdentity,
+    MetricsIdentityMismatchError,
     MetricsOptions,
     PlatformMetrics,
     http_method_label,
@@ -29,6 +30,7 @@ from fastapicommon.metrics.router import metrics_router
 
 __all__ = [
     "MetricsIdentity",
+    "MetricsIdentityMismatchError",
     "MetricsNotInitializedError",
     "MetricsOptions",
     "ObservabilityRegistry",

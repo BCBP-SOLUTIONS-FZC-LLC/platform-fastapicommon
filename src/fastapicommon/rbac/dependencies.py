@@ -4,6 +4,9 @@ from fastapicommon.context import get_roles
 from fastapicommon.exceptions import ForbiddenException
 from fastapicommon.logging.audit import log_access_denied
 
+#: gincommon's fixed 403 detail: it never names the roles the caller lacks (OQ-8).
+DETAIL_FORBIDDEN = "The identity is not allowed to perform this operation."
+
 
 class RequireRole:
     """FastAPI dependency requiring a single role, sourced from ``x-tenant-roles``. A denial is
@@ -18,7 +21,7 @@ class RequireRole:
     def __call__(self) -> None:
         if self.role not in get_roles():
             log_access_denied(f"require_role:{self.role}")
-            raise ForbiddenException(f"Requires role '{self.role}'")
+            raise ForbiddenException(DETAIL_FORBIDDEN)
 
 
 class RequireAnyRole:
@@ -34,7 +37,7 @@ class RequireAnyRole:
         current = get_roles()
         if not any(role in current for role in self.roles):
             log_access_denied("require_any_role:" + ",".join(self.roles))
-            raise ForbiddenException(f"Requires any of roles {list(self.roles)}")
+            raise ForbiddenException(DETAIL_FORBIDDEN)
 
 
 class RequireAllRoles:
@@ -48,7 +51,6 @@ class RequireAllRoles:
 
     def __call__(self) -> None:
         current = get_roles()
-        missing = [role for role in self.roles if role not in current]
-        if missing:
+        if any(role not in current for role in self.roles):
             log_access_denied("require_all_roles:" + ",".join(self.roles))
-            raise ForbiddenException(f"Missing required roles {missing}")
+            raise ForbiddenException(DETAIL_FORBIDDEN)

@@ -39,3 +39,24 @@ def test_require_all_roles_passes_when_all_present() -> None:
 def test_require_all_roles_raises_when_missing_one() -> None:
     with request_context_scope(_context_with_roles("a")), pytest.raises(ForbiddenException):
         RequireAllRoles("a", "b")()
+
+
+@pytest.mark.parametrize(
+    "dependency",
+    [
+        RequireRole("admin-secret"),
+        RequireAnyRole("admin-secret", "x"),
+        RequireAllRoles("admin-secret"),
+    ],
+)
+def test_forbidden_detail_is_gincommons_fixed_sentence_and_names_no_role(
+    dependency: object,
+) -> None:
+    """Regression: OQ-8 — the 403 detail used to name the missing role(s)."""
+    with (
+        request_context_scope(_context_with_roles("viewer")),
+        pytest.raises(ForbiddenException) as info,
+    ):
+        dependency()  # type: ignore[operator]
+    assert info.value.message == "The identity is not allowed to perform this operation."
+    assert "admin-secret" not in info.value.message
