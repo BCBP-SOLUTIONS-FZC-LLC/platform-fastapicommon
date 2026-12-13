@@ -367,7 +367,7 @@ sequenceDiagram
 
 **Status classification.** `_platform_grpc_code` reports the code the client receives, in Go's spelling: an explicit status (`abort`, `set_code`) as-is; an exception without one is unclassified (`INTERNAL`, counted in `platform_grpc_panics_total` and `platform_unclassified_errors_total{transport="grpc"}`); a `grpc.aio` handler cancelled by its deadline or by the client is `DeadlineExceeded` / `Canceled`, never `OK`. Spans carry `rpc.response.status_code` (canonical names) and `rpc.grpc.status_code`; Error status for any non-OK code.
 
-**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message bytes are summed into the size histograms, as in gincommon, and `TimeoutServerInterceptor` limits the whole stream (`DEADLINE_EXCEEDED` `stream deadline exceeded`; LLD OQ-11 resolved).
+**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message bytes are summed into the size histograms, as in gincommon, and `TimeoutServerInterceptor` limits the whole stream (`DEADLINE_EXCEEDED` `stream deadline exceeded`; LLD OQ-11 resolved). It runs sync handlers on a bounded pool (`max_concurrent`, default 64; an abandoned handler keeps its worker until it returns, and a full pool answers `RESOURCE_EXHAUSTED`) and never limits `grpc.health.v1`.
 
 ---
 
@@ -988,7 +988,7 @@ The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); th
 
 ## Consumer conformance checklist
 
-Before a service ships on `0.8.x`, verify:
+Before a service ships on `0.9.x`, verify:
 
 **Identity and configuration**
 - [ ] `OBSERVABILITY_DOMAIN` is a registry domain; `APP_ENV` is one of `local|dev|test|staging|prod`.

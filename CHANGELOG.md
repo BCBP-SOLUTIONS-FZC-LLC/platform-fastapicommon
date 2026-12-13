@@ -7,12 +7,19 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-13
+
+> **Versioning:** this release is **0.9.0**, a MINOR: additive features plus behavioural breaks recorded in `VERSIONING.md` (§ Recorded exceptions). The library now tracks platform-gincommon `v2.10.2` (0.8.0 tracked `v2.8.0`): the registry (sealing metrics), span helpers, `push_metrics`, gRPC auth / permission / timeout / health / known-method interceptors, streaming-RPC observability, `RequirePermission` and the OWASP Dependency-Check gate. **Services must act** on the five `### Changed (breaking)` items below: tests that build apps with different metrics identities pass `registry=`; clients that matched the RBAC 403 detail text, `/ready` on a raising check (now 503), or relied on the appended gRPC client metadata must adapt; gRPC dashboards gain stream series. The registry is byte-identical to `v2.10.2`'s; see `docs/MigrationGuide.md` § Upgrading from 0.8.x.
+
 > Tracks platform-gincommon **v2.10.2** (was v2.7.0 plus the v2.8.0 field-error work shipped in 0.8.0).
 
 ### Security
 
+- **Identity no longer follows a cross-origin redirect**: `create_platform_http_client(follow_redirects=True)` re-sent the verified `x-user-id` / `x-tenant-id` / `x-tenant-roles` (httpx drops only `Authorization`) to a host an attacker-controlled `302` named. A request hook now remembers the first hop's origin and strips identity, `x-correlation-id` and baggage from any hop to another origin.
+- **The role dependencies reject an anonymous caller:** `RequireRole` / `RequireAnyRole` / `RequireAllRoles` answered 200 for a request with `x-tenant-roles: admin` and no `x-user-id` (the roles were kept); they now answer 401, as `SECURITY.md` always said.
+- **A sync `Authorizer` no longer blocks the event loop** (`RequirePermission` and the aio gRPC interceptor run it on a worker thread with the request context); the authorizer is never asked about an anonymous or rejected identity.
+- **Log hygiene:** `/metrics` scrape failures log the exception type only (a collector error may carry client-derived label data), and `sanitize_log_value` also strips U+2028 / U+2029 and the bidi override / isolate controls.
 - **Example image:** `libc6` / `libc-bin` pinned to 2.41-12+deb13u6 (CVE-2026-136270, glibc), the OpenSSL 3.5.10 pins and a re-pinned `python:3.15-slim` digest (Trivy gate), (Trivy gate).
-
 - **Example image re-pinned** (`python:3.15-slim` digest) and `libssl3t64` / `openssl` / `openssl-provider-legacy` pinned to 3.5.10-1~deb13u1 for the OpenSSL fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.
 
 ### Changed (breaking)
@@ -23,15 +30,21 @@ Replicating platform-gincommon more closely; each closes an LLD §16 open questi
 - **The RBAC 403 detail is fixed** (OQ-8): `RequireRole` / `RequireAnyRole` / `RequireAllRoles` answer `The identity is not allowed to perform this operation.` instead of naming the missing role(s).
 - **`ContextClientInterceptor` sets, does not append** (OQ-7): `x-user-id`, `x-tenant-id`, `x-request-id`, `x-correlation-id` replace a caller's value (an explicit `x-request-id` is kept), `x-tenant-roles` is now forwarded (and removed when there are none), `traceparent` is injected without `instrument_grpc_client()`, and unary-stream, stream-unary and stream-stream calls are covered.
 - **gRPC streaming RPCs are observed** (OQ-11): a server span, the bound RequestContext for the whole stream, `platform_grpc_*` metrics and one `grpc_request` log when the stream ends (a client cancel is `Canceled`). Dashboards gain stream series; the message bytes of a stream are summed into the size histograms, as in gincommon.
-- **`RequirePermission` never runs the policy for an anonymous or rejected identity** (401 / `UNAUTHENTICATED`; `RequireAuthServerInterceptor` also rejects an over-cap roles header), since the context is bound even for such requests.
 - **A raising readiness check is `503 not_ready`** (OQ-18), logged as `readiness_check_failed` with the exception type only, instead of an unclassified 500.
 
+### Fixed
+
+- **`py.typed` is shipped** (PEP 561): the package declared `Typing :: Typed` but never carried the marker, so `mypy --strict` consumers got no types. The wheel check now asserts it.
+- **gRPC timeout hardening** (found in the pre-release review): sync handlers run on a bounded pool (`max_concurrent`, default 64) instead of a thread per RPC, so a hung dependency cannot pile up threads (a full pool answers `RESOURCE_EXHAUSTED`); abandoned stream producers no longer leak their thread (100 of 100 did); a handler whose deadline already passed is not started; a handler's own `TimeoutError` is no longer reported as `DEADLINE_EXCEEDED`; `grpc.health.v1` RPCs (a long-lived `Watch`) are never limited.
+- **gRPC stream bookkeeping:** `finish()` survives a stream closed from another task or thread (the span is always ended; it used to raise and leak), is idempotent, and an aio stream cancelled while suspended is `Canceled`, not `OK`.
+- **`platform_build_info` has no scrape gap** when an `unknown` version is upgraded.
 
 ### Added
 
 - **OWASP Dependency-Check in CI and the release gate** (`validate-dependencies.yml`, `.github/scripts/dependency-check.sh`; ported from platform-gincommon v2.10.2): the CLI at a pinned version and SHA-256, run on the locked runtime dependencies (`uv export` installed into a throwaway venv, its dist-info scanned), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry; none today). Needs the secret `NVD_API_KEY`. Trivy and pip-audit stay the primary gates. CI only: no library change.
 - **gRPC auth and permission interceptors** (OQ-12; gincommon `RequireAuth` / `RequirePermission`): `RequireAuthServerInterceptor` (exactly one valid `x-user-id` and `x-tenant-id`; `UNAUTHENTICATED` `missing` / `ambiguous` / `blank` / `invalid`), `RequirePermissionServerInterceptor(action, resource, authorizer)` (`PERMISSION_DENIED`, `INTERNAL` without the message, `FAILED_PRECONDITION` when no context is bound), each with an `Async…` twin and covering all four call arities; `grpc.health.v1` `Check` / `Watch` / `List` pass without identity.
 - **`fastapicommon.rbac.RequirePermission`, `Authorizer`, `AccessDenied`** (gincommon `RequirePermission`, `port.Authorizer`): the policy stays in the service; a denial is the 403 plus the `authz: access denied` entry, any other failure a 500 without detail.
+- **`RequirePermission` and the gRPC permission interceptor never run the policy for an anonymous or rejected identity** (401 / `UNAUTHENTICATED`; `RequireAuthServerInterceptor` also rejects an over-cap roles header), since the context is bound even for such requests.
 - **`TimeoutServerInterceptor` / `AsyncTimeoutServerInterceptor`** (gincommon `TimeoutUnaryInterceptor`): cap a unary RPC (or a whole stream) at N seconds (`DEADLINE_EXCEEDED`; a shorter client deadline is kept; cooperative like the HTTP timeout, OQ-17). Streams are limited too (gincommon `TimeoutStreamInterceptor`): the whole stream must finish in time, else `DEADLINE_EXCEEDED` `stream deadline exceeded`.
 - **`register_health(server)`** (gincommon `RegisterHealth`; needs the new `grpcio-health-checking` in the `grpc` extra) and **`register_known_methods(*services)`** (OQ-10; gincommon `RegisterKnownMethods`): a process-wide, additive allow-list that bounds `grpc_method` and the span name to the served methods.
 - **`ClientPropagationInterceptor` / `ClientIdentityInterceptor`** (gincommon `UnaryClientInterceptor` / `UnaryClientIdentityInterceptor`): trace context (no baggage) and `x-request-id` without identity, and identity alone; `ContextClientInterceptor` is both.
@@ -51,7 +64,6 @@ Replicating platform-gincommon more closely; each closes an LLD §16 open questi
 ### Not ported
 
 Divergences that remain are deliberate and recorded in LLD §16 OQ-21.
-
 
 - `problem.SwaggerDefinitions()` (v2.9.0) and the Gin validator field-name fix: FastAPI generates OpenAPI 3 itself and reports pydantic field names; there is no Swagger 2 and no build-order dependency here.
 
@@ -875,7 +887,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.5.0...v0.6.0

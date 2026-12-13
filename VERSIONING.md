@@ -35,18 +35,21 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 - **`0.3.0` ships the platform-gincommon `v2.0.0` alignment as a MINOR.** It requires `OBSERVABILITY_DOMAIN` and a vocabulary `APP_ENV` while metrics are on, removes the legacy metric names, moves logs to stderr in Zap's layout, exports traces to `localhost:4317` by default, changes every error body to RFC 9457, and makes repeated identity headers unauthenticated. This is allowed by the pre-1.0 rule above and no consumer had been deployed to any environment. It is still recorded here because each item would be a MAJOR after `1.0.0`. Do **not** let an unpinned install pull `0.3.0` into a service without following [Upgrading to 0.3.0](./README.md#10-upgrading-to-030) and `docs/observability/migration.md`.
 - **`0.5.0` drops Python 3.11 as a MINOR** (`requires-python >= 3.12`). Installers will not select `0.5.0` on 3.11, so a 3.11 service keeps resolving `0.4.1` and does not break, but it gets no `0.5.x` fixes until it moves to Python ≥ 3.12. After `1.0.0`, dropping a supported Python version would be a MAJOR.
 
+- **`0.9.0` ships five behavioural changes as a MINOR** while it tracks platform-gincommon `v2.10.2`: a different metrics identity in one process raises `MetricsIdentityMismatchError`; the RBAC 403 detail is the fixed sentence; `ContextClientInterceptor` sets (not appends) metadata, forwards roles and `traceparent` and covers all four call arities; gRPC streaming RPCs are observed (metrics, span, log); a raising readiness check is `503 not_ready`. No public name was removed or re-signatured (`make api-compat` reports no break since `v0.8.0`); the changes are runtime behaviour that matches platform-gincommon. Upgrade notes: `docs/MigrationGuide.md` § Upgrading from 0.8.x.
+
 ## Supported releases
 
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
-| `0.8.x` | **Current** (from `v0.8.0`, 2026-12-02) | `platform-fastapicommon==0.8.0` | Active |
-| `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.8.x` (additive) |
-| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.8.x` (additive) |
-| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.8.x` (additive) |
-| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.8.x` (Python ≥ 3.12; otherwise additive) |
-| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.8.x` (Python ≥ 3.12; otherwise additive) |
-| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.8.x` |
-| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.8.x` |
+| `0.9.x` | **Current** (from `v0.9.0`, 2026-12-13) | `platform-fastapicommon==0.9.0` | Active |
+| `0.8.x` | Superseded | `==0.9.0` | No further releases; upgrade to `0.9.x` (see § Recorded exceptions) |
+| `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.9.x` (additive) |
+| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.9.x` (additive) |
+| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.9.x` (additive) |
+| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.9.x` (Python ≥ 3.12; otherwise additive) |
+| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.9.x` (Python ≥ 3.12; otherwise additive) |
+| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.9.x` |
+| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.9.x` |
 
 Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` ships, a new MAJOR line gives the previous major **security fixes only** for a period the platform team defines (typically 6 months).
 
@@ -55,14 +58,14 @@ Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` s
 Pin in your service's `pyproject.toml` / requirements:
 
 ```bash
-pip install "platform-fastapicommon==0.8.0"          # or "platform-fastapicommon[grpc]==0.8.0"
-uv add "platform-fastapicommon[grpc]==0.8.0"
+pip install "platform-fastapicommon==0.9.0"          # or "platform-fastapicommon[grpc]==0.9.0"
+uv add "platform-fastapicommon[grpc]==0.9.0"
 ```
 
 | Pin style | Use when |
 |-----------|----------|
-| `==0.8.0` | Production; exact reproducibility (recommended while `0.y.z`) |
-| `~=0.8.0` | Production; accept PATCH updates on `0.8.x` |
+| `==0.9.0` | Production; exact reproducibility (recommended while `0.y.z`) |
+| `~=0.9.0` | Production; accept PATCH updates on `0.9.x` |
 | `>=0.8,<0.9` | The same, written as a range |
 | unpinned / `>=0.4` | Experiments only; never in production, especially pre-1.0 |
 
@@ -166,6 +169,7 @@ The files on PyPI are byte-identical to the release's wheel and sdist (`SHA256SU
 | `0.6.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.4.0` (adds the `llm` registry domain) |
 | `0.7.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` (adds the `commercial` registry domain and the `platform_audit_*` entries) |
 | `0.8.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` registry (unchanged); field-error `code` and strict binding track `v2.8.0` |
+| `0.9.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.10.2` (registry byte for byte; spans, push, gRPC and RBAC parity) |
 
 Consumer services must run a Python version this package's `requires-python` allows. Raising the floor changes `requires-python` and the CI matrix together, and is a MAJOR-level change after `1.0.0`.
 
