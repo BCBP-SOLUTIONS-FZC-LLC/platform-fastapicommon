@@ -24,6 +24,14 @@ from fastapicommon.context import (
 )
 
 _TRACE_CONTEXT = TraceContextTextMapPropagator()
+_ORIGIN_EXTENSION = "fastapicommon.origin"
+_IDENTITY_HEADERS = (
+    USER_ID_HEADER,
+    TENANT_ID_HEADER,
+    TENANT_ROLES_HEADER,
+    CORRELATION_ID_HEADER,
+    "baggage",
+)
 
 
 class _PropagationAuth(httpx.Auth):
@@ -72,6 +80,18 @@ class _PropagationAuth(httpx.Auth):
         yield request
 
 
+async def _keep_identity_in_its_origin(request: httpx.Request) -> None:
+    """httpx request hook, run for every hop of a redirect chain. The auth flow stamps identity
+    once, on the first request, and httpx copies every header but ``Authorization`` to a redirect
+    hop, so a ``follow_redirects=True`` call answered with a 302 to another host would hand that
+    host the verified identity. The first hop's origin is remembered in the request extensions
+    (httpx carries them to the hops); a hop to another origin loses identity and baggage."""
+    origin = (request.url.scheme, request.url.host, request.url.port)
+    if request.extensions.setdefault(_ORIGIN_EXTENSION, origin) != origin:
+        for header in _IDENTITY_HEADERS:
+            request.headers.pop(header, None)
+
+
 def create_platform_http_client(
     *, forward_identity: bool = True, **kwargs: Any
 ) -> httpx.AsyncClient:
@@ -85,4 +105,6 @@ def create_platform_http_client(
     user-supplied URLs): then only correlation headers leave (gincommon ``PropagateHeaders``;
     ``forward_identity=True`` is ``PropagateIdentityHeaders``). OQ-6.
     """
-    return httpx.AsyncClient(auth=_PropagationAuth(forward_identity), **kwargs)
+    hooks = dict(kwargs.pop("event_hooks", None) or {})
+    hooks["request"] = [_keep_identity_in_its_origin, *hooks.get("request", [])]
+    return httpx.AsyncClient(auth=_PropagationAuth(forward_identity), event_hooks=hooks, **kwargs)

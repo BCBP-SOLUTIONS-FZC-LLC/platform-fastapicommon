@@ -24,7 +24,7 @@ Diagrams for every flow are in [`ARCHITECTURE.md`](../ARCHITECTURE.md) (sources 
 
 - Missing / invalid / ambiguous identity or roles over the caps → `RequestContext` with no user and `identity_rejection` set. Anonymous routes still run.
 - `require_authenticated_user` → warn `auth: request rejected` (`claimed_*` values) → `UnauthorizedException(detail)` → 401 problem (`tenantId` never set).
-- A role dependency without the role → warn `authz: access denied` → 403 problem.
+- A role dependency with no verified `x-user-id` → `auth: request rejected` → 401 (a roles header alone never authenticates); with a user but without the role → warn `authz: access denied` → 403 problem. `RequirePermission` and the gRPC permission interceptor never run the `Authorizer` for an anonymous or rejected identity (401 / `UNAUTHENTICATED`); a sync `Authorizer` runs on a worker thread (HTTP and aio gRPC) with the request context copied.
 
 ## 4. Unclassified Exception (500)
 
@@ -41,6 +41,8 @@ Diagrams for every flow are in [`ARCHITECTURE.md`](../ARCHITECTURE.md) (sources 
 ## 6. Timeout
 
 `TimeoutMiddleware` cancels a handler that has not **started** a response in `request_timeout_seconds` → 503 `service-unavailable`, `errorCode` `REQUEST_TIMEOUT`, `platform_http_request_timeouts_total` +1. A streaming response that started in time is never cut. A handler that raises while being cancelled still yields the 503. A cancellation of the request itself during the unwind propagates (it is not turned into a 503 for a client that has left).
+
+`TimeoutServerInterceptor` / `AsyncTimeoutServerInterceptor` (gRPC, install innermost): the limit is the smaller of `seconds` and the client's remaining deadline; a spent deadline never starts the handler (`DEADLINE_EXCEEDED`). `async def` handlers are cancelled at the limit (only the interceptor's own expiry counts: a handler's own `TimeoutError` is not ours). Sync handlers (and sync response streams) run on a bounded pool (`max_concurrent`, default 64): at the deadline the RPC is aborted `DEADLINE_EXCEEDED` (`stream deadline exceeded` for a stream, messages already produced are delivered) while the handler keeps its worker until it returns; when every worker is busy the call is `RESOURCE_EXHAUSTED` `too many concurrent requests`. An abandoned stream's producer exits within a put timeout. `grpc.health.v1` RPCs are never limited.
 
 ## 7. gRPC — Threaded (`ContextServerInterceptor`) and `grpc.aio` (`AsyncContextServerInterceptor`)
 

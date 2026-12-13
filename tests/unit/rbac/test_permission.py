@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -109,3 +111,28 @@ def test_the_policy_is_never_asked_about_a_rejected_identity() -> None:
     }
     assert _client(policy).get("/t", headers=headers).status_code == 401
     assert policy.seen is None
+
+
+def test_a_sync_policy_runs_off_the_event_loop_with_the_context_and_may_return_a_coroutine() -> (
+    None
+):
+    import threading
+
+    seen: list[tuple[int, str | None]] = []
+
+    class Sync:
+        def authorize(self, context: RequestContext, action: str, resource: str) -> None:
+            seen.append((threading.get_ident(), context.user_id))
+
+    class ReturnsCoroutine:
+        def authorize(self, context: RequestContext, action: str, resource: str) -> Any:
+            async def inner() -> None:
+                seen.append((0, context.user_id))
+
+            return inner()
+
+    headers = {"x-user-id": "u1", "x-tenant-id": "t1"}
+    assert _client(Sync()).get("/t", headers=headers).status_code == 200
+    assert _client(ReturnsCoroutine()).get("/t", headers=headers).status_code == 200
+    assert [user for _, user in seen] == ["u1", "u1"]
+    assert seen[0][0] != threading.get_ident()  # not the test's (event loop's) thread

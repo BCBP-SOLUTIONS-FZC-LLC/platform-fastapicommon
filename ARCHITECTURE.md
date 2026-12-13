@@ -152,6 +152,7 @@ graph LR
     grpc --> context
     grpc --> logging
     grpc --> metrics
+    grpc --> rbac
 
     telemetry --> errors
     telemetry --> logging
@@ -367,7 +368,7 @@ sequenceDiagram
 
 **Status classification.** `_platform_grpc_code` reports the code the client receives, in Go's spelling: an explicit status (`abort`, `set_code`) as-is; an exception without one is unclassified (`INTERNAL`, counted in `platform_grpc_panics_total` and `platform_unclassified_errors_total{transport="grpc"}`); a `grpc.aio` handler cancelled by its deadline or by the client is `DeadlineExceeded` / `Canceled`, never `OK`. Spans carry `rpc.response.status_code` (canonical names) and `rpc.grpc.status_code`; Error status for any non-OK code.
 
-**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message bytes are summed into the size histograms, as in gincommon, and `TimeoutServerInterceptor` limits the whole stream (`DEADLINE_EXCEEDED` `stream deadline exceeded`; LLD OQ-11 resolved).
+**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message bytes are summed into the size histograms, as in gincommon, and `TimeoutServerInterceptor` limits the whole stream (`DEADLINE_EXCEEDED` `stream deadline exceeded`; LLD OQ-11 resolved). It runs sync handlers on a bounded pool (`max_concurrent`, default 64; an abandoned handler keeps its worker until it returns, and a full pool answers `RESOURCE_EXHAUSTED`) and never limits `grpc.health.v1`.
 
 ---
 
@@ -420,7 +421,7 @@ flowchart TD
 
 ## Authorization (RBAC) flow
 
-`RequireRole`, `RequireAnyRole` and `RequireAllRoles` are FastAPI dependencies declared per route (`dependencies=[Depends(RequireRole("admin"))]`). They check the **validated** roles of the bound context — empty when the request is anonymous or its identity was rejected — so a role check can never pass on an ambiguous or oversized roles header.
+`RequireRole`, `RequireAnyRole` and `RequireAllRoles` are FastAPI dependencies declared per route (`dependencies=[Depends(RequireRole("admin"))]`). They first require a verified `x-user-id` (an anonymous caller, or one whose identity was rejected, gets a 401 and the `auth: request rejected` entry: a roles header alone never authenticates), then check the **validated** roles of the bound context — empty when the identity was rejected — so a role check can never pass on an ambiguous or oversized roles header.
 
 > Source: [`docs/architecture/mermaid/rbac-dependency-flow.mmd`](docs/architecture/mermaid/rbac-dependency-flow.mmd)
 
@@ -433,6 +434,15 @@ sequenceDiagram
     participant H as Route handler
 
     FA ->>+ RBAC: __call__()
+    RBAC ->>+ Ctx: get_user_id()
+    Ctx -->>- RBAC: the verified user, or None
+
+    alt no verified x-user-id (anonymous, or the identity was rejected)
+        RBAC ->> Log: warn auth: request rejected<br/>claimed_* only, never as verified identity
+        RBAC -->> FA: raise UnauthorizedException
+        FA -->> H: 401 unauthorized problem (a roles header alone never authenticates)
+    end
+
     RBAC ->>+ Ctx: get_roles()
     Ctx -->>- RBAC: validated roles (a tuple, empty when anonymous or the identity was rejected)
 
@@ -888,7 +898,7 @@ The full HTTP and gRPC integration (outbound clients, gRPC servers, domain error
 | `TimeoutMiddleware` | the app runs as a child task; cancelled on timeout, own cancellation propagated | one task per request |
 | `grpc.aio` sync handlers | run in the server's migration thread pool with a sync context; the status it sets or aborts with is recorded by the wrapper (the context has no `code()`), and its own abort is never aborted again | — |
 
-There is no background thread of the library's own beyond OpenTelemetry's batch span processor. A 2,000-request run at concurrency 50 against uvicorn (normal, streaming, failing and timed-out requests mixed) shows 0 context mismatches and in-flight gauges back to 0.
+The library's own threads are OpenTelemetry's batch span processor and, only when a gRPC timeout interceptor is installed, its bounded worker pool (`TimeoutServerInterceptor` / `AsyncTimeoutServerInterceptor`, `max_concurrent=64`: an abandoned handler keeps its worker until it returns, and a full pool answers `RESOURCE_EXHAUSTED`); a sync `Authorizer` runs on a worker thread too (`RequirePermission` and the aio gRPC permission interceptor, with the request context copied). A 2,000-request run at concurrency 50 against uvicorn (normal, streaming, failing and timed-out requests mixed) shows 0 context mismatches and in-flight gauges back to 0.
 
 ---
 
@@ -917,6 +927,7 @@ There is no background thread of the library's own beyond OpenTelemetry's batch 
 | Prometheus | not scraping | none | — |
 | A collector | fails during a scrape | none; the rest of the scrape intact | `metrics handler error` |
 | Readiness check | returns false / raises | `/ready` 503 `not_ready` in both cases (LLD OQ-18) | — / `readiness_check_failed` (type only) |
+| Role dependency | no verified `x-user-id` | that route 401 | `auth: request rejected` |
 | Role check | fails | that route 403 | `authz: access denied` |
 | Unbound context | `get_request_context()` outside a request | `LookupError` | use `get_request_context_or_none()` / the `get_*` accessors |
 | API gateway | bypassed | anonymous routes served; with forged identity the library cannot tell | out of scope — enforce at the network layer |
@@ -976,9 +987,9 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 
 ## Testing strategy
 
-- **Unit** (`tests/unit/`, no Docker; one package per subpackage). `metrics` (registry strictness and rules, compliance validator, `metricslint`, inventory, constructors, recording, route labels, gincommon parity), `grpc` (threaded and `grpc.aio` interceptors against real servers: sanitizing, aborts, sync-on-aio, deadline / cancel, baggage, identity validation, `finish()` robustness), `logging` (Zap layouts, sampling, `LOG_FILE`, caller and stacktrace, reconfiguration), `telemetry` (configuration, provider install / swap / flush / shutdown, consumer provider kept, decorators), `auth`, `exceptions`, `middleware` (context, ids, identity ambiguity and caps, trusted / non-IP / IPv6 proxy peers, `TracingMiddleware` on its own, timeout and cancellation), `context`, `problem`, `rbac`, `propagation`, `config`, `health`. 409 tests.
+- **Unit** (`tests/unit/`, no Docker; one package per subpackage). `metrics` (registry strictness and rules, compliance validator, `metricslint`, inventory, constructors, recording, route labels, gincommon parity), `grpc` (threaded and `grpc.aio` interceptors against real servers: sanitizing, aborts, sync-on-aio, deadline / cancel, baggage, identity validation, `finish()` robustness), `logging` (Zap layouts, sampling, `LOG_FILE`, caller and stacktrace, reconfiguration), `telemetry` (configuration, provider install / swap / flush / shutdown, consumer provider kept, decorators), `auth`, `exceptions`, `middleware` (context, ids, identity ambiguity and caps, trusted / non-IP / IPv6 proxy peers, `TracingMiddleware` on its own, timeout and cancellation), `context`, `problem` (incl. `StrictModel` and the OpenAPI components), `rbac` (role dependencies, `RequirePermission`, sync / async policies), `propagation` (incl. the cross-origin redirect guard), `config`, `health`; the `grpc` suite also covers the auth / permission / timeout (bounded pool, abandoned-stream release) / health / known-method / client interceptors and streaming observability. 510 tests.
 - **Integration** (`tests/integration/`, in-process). `create_platform_app()` end to end: bootstrap wiring and lifespans, the observability signals for success, 404, 500, aborted streams and cancelled requests, rejected identities as 401 problems with their audit entries, mounted routes without metrics, and the library's own scrape against the registry, exactly one server span per request (FastAPI's own instrumentation off). 31 tests.
-- **E2E** (`tests/e2e/`). Builds and runs the real image and calls it over HTTP. 6 tests.
+- **E2E** (`tests/e2e/`). Builds and runs the real image and calls it over HTTP. 7 tests (incl. anonymous 401 vs role 403 on the guarded route).
 - **Smoke** (CI's `smoke-tests.sh`). Image size, startup failure on an invalid identity, `/health`, `platform_*` metrics with identity labels, problem responses, non-root, no pip.
 - **Compatibility.** `lowest-deps` installs every runtime dependency at its floor; the matrix runs Python 3.12, 3.13, 3.14 and 3.15; platform-interop-tests checks Go/Python parity.
 
@@ -988,7 +999,7 @@ The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); th
 
 ## Consumer conformance checklist
 
-Before a service ships on `0.8.x`, verify:
+Before a service ships on `0.9.x`, verify:
 
 **Identity and configuration**
 - [ ] `OBSERVABILITY_DOMAIN` is a registry domain; `APP_ENV` is one of `local|dev|test|staging|prod`.
@@ -1000,7 +1011,7 @@ Before a service ships on `0.8.x`, verify:
 - [ ] The service is not reachable around the gateway.
 - [ ] Behind a proxy or load balancer, `TRUSTED_PROXIES` lists its CIDRs (else the client IP is the proxy's).
 - [ ] Every route that needs identity declares `Depends(require_authenticated_user)` or a role dependency.
-- [ ] Outbound calls to third parties do **not** use `create_platform_http_client` (it forwards identity to any host by default, LLD OQ-6; pass `forward_identity=False` or use a plain client).
+- [ ] Outbound calls to third parties do **not** use `create_platform_http_client` (it forwards identity to any host by default, but not on a cross-origin redirect hop, LLD OQ-6; pass `forward_identity=False` or use a plain client).
 
 **Errors (RFC 9457)**
 - [ ] Handlers raise `PlatformException` subclasses (or `problem_type(...)` types registered in gincommon's `docs/problem-details/registry.md`); no hand-written error bodies.
@@ -1041,7 +1052,7 @@ STRIDE analysis of `platform-fastapicommon` as embedded in a consuming service. 
 | **Repudiation** | Rejected requests leave no trace | `log_auth_rejection` | Every 401 from `require_authenticated_user` writes a warn `auth: request rejected` with request and trace ids and the reason |
 | **Repudiation** | Spoofed identity appears as verified in logs | `identity_log_fields` | Unverified values only in `claimed_*` fields |
 | **Information disclosure** | Exception messages (SQL, PII, tokens) reach a client, log or span | `UnhandledErrorMiddleware`, `_errors`, gRPC sanitizer | Types and code locations only; 5xx problems carry no detail; grpcio never sends `Exception calling application: ...` |
-| **Information disclosure** | Identity forwarded to a third-party API | `create_platform_http_client` | **Mitigated** (LLD OQ-6): it forwards identity to any host by default; pass `forward_identity=False` (or use a plain client) for third parties |
+| **Information disclosure** | Identity forwarded to a third-party API | `create_platform_http_client` | **Mitigated** (LLD OQ-6): it forwards identity to any host by default (a cross-origin redirect hop is stripped); pass `forward_identity=False` (or use a plain client) for third parties |
 | **Information disclosure** | Secrets in log fields | `sanitize_fields` | Sensitive keys redacted (`*_key`, `password`, `secret`, `token`, `credential`, `session`, ...) |
 | **Denial of service** | Scanner probes or random gRPC methods explode metric cardinality | `http_route_label`, `grpc_method_label` | Route templates / `unknown`; gRPC pattern + 256-byte cap; bounded HTTP methods |
 | **Denial of service** | A huge `x-tenant-roles` header is parsed, logged and re-sent | `parse_roles_strict` | 4096-byte / 64-role cap → identity absent, 401 |

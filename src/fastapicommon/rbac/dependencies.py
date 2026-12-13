@@ -1,11 +1,21 @@
 from __future__ import annotations
 
-from fastapicommon.context import get_roles
-from fastapicommon.exceptions import ForbiddenException
+from fastapicommon.context import get_roles, get_user_id
+from fastapicommon.exceptions import ForbiddenException, UnauthorizedException
 from fastapicommon.logging.audit import log_access_denied
 
 #: gincommon's fixed 403 detail: it never names the roles the caller lacks (OQ-8).
 DETAIL_FORBIDDEN = "The identity is not allowed to perform this operation."
+
+
+def _require_identity() -> None:
+    """Roles are meaningless without a verified user: a request that carries only an
+    ``x-tenant-roles`` header (no ``x-user-id``) is anonymous, never authorised by a role."""
+    from fastapicommon.logging.audit import log_auth_rejection
+
+    if get_user_id() is None:
+        log_auth_rejection("missing or invalid x-user-id")
+        raise UnauthorizedException()
 
 
 class RequireRole:
@@ -19,6 +29,7 @@ class RequireRole:
         self.role = role
 
     def __call__(self) -> None:
+        _require_identity()
         if self.role not in get_roles():
             log_access_denied(f"require_role:{self.role}")
             raise ForbiddenException(DETAIL_FORBIDDEN)
@@ -34,6 +45,7 @@ class RequireAnyRole:
         self.roles = roles
 
     def __call__(self) -> None:
+        _require_identity()
         current = get_roles()
         if not any(role in current for role in self.roles):
             log_access_denied("require_any_role:" + ",".join(self.roles))
@@ -50,6 +62,7 @@ class RequireAllRoles:
         self.roles = roles
 
     def __call__(self) -> None:
+        _require_identity()
         current = get_roles()
         if any(role not in current for role in self.roles):
             log_access_denied("require_all_roles:" + ",".join(self.roles))

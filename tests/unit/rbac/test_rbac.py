@@ -60,3 +60,20 @@ def test_forbidden_detail_is_gincommons_fixed_sentence_and_names_no_role(
         dependency()  # type: ignore[operator]
     assert info.value.message == "The identity is not allowed to perform this operation."
     assert "admin-secret" not in info.value.message
+
+
+@pytest.mark.parametrize(
+    "dependency", [RequireRole("admin"), RequireAnyRole("admin"), RequireAllRoles("admin")]
+)
+def test_roles_without_a_verified_user_are_unauthenticated_not_authorised(
+    dependency: object,
+) -> None:
+    """Regression: a request carrying only ``x-tenant-roles: admin`` (no ``x-user-id``) kept its
+    roles and passed the role dependencies, though the request is anonymous."""
+    from fastapicommon.exceptions import UnauthorizedException
+
+    anonymous_with_roles = RequestContext(
+        request_id="r1", correlation_id="c1", user=CurrentUser(user_id=None, roles=("admin",))
+    )
+    with request_context_scope(anonymous_with_roles), pytest.raises(UnauthorizedException):
+        dependency()  # type: ignore[operator]

@@ -10,6 +10,8 @@ from __future__ import annotations
 import inspect
 from typing import Any, Protocol
 
+from starlette.concurrency import run_in_threadpool
+
 from fastapicommon.context import RequestContext, get_request_context_or_none
 from fastapicommon.exceptions import ForbiddenException, PlatformException, UnauthorizedException
 from fastapicommon.logging import get_logger
@@ -47,9 +49,14 @@ async def authorize(authorizer: Authorizer, action: str, resource: str) -> None:
         # Never ask the policy about an unverified or anonymous identity.
         raise UnauthorizedException()
     try:
-        result = authorizer.authorize(context, action, resource)
-        if inspect.isawaitable(result):
-            await result
+        if inspect.iscoroutinefunction(authorizer.authorize):
+            result = await authorizer.authorize(context, action, resource)
+        else:
+            # A sync policy (a database or HTTP lookup) must not block the event loop; the thread
+            # keeps the request context (contextvars are copied).
+            result = await run_in_threadpool(authorizer.authorize, context, action, resource)
+            if inspect.isawaitable(result):
+                await result
     except AccessDenied:
         log_access_denied(action, resource)
         raise ForbiddenException(DETAIL_FORBIDDEN) from None

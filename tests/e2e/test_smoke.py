@@ -126,8 +126,20 @@ def test_whoami_anonymous(base_url: str) -> None:
     assert response.json() == {"user_id": None, "tenant_id": None, "roles": []}
 
 
+def test_delete_without_identity_is_unauthorized(base_url: str) -> None:
+    """A role dependency needs a verified user first: an anonymous caller is 401, even with a
+    roles header (a roles header alone never authenticates)."""
+    for headers in ({}, {"x-tenant-roles": "tenant_admin"}):
+        response = httpx.delete(f"{base_url}/widgets/42", headers=headers)
+        assert response.status_code == 401
+        assert response.headers["content-type"] == "application/problem+json"
+        assert response.json()["type"] == "https://errors.company.com/platform/unauthorized"
+
+
 def test_delete_requires_role(base_url: str) -> None:
-    response = httpx.delete(f"{base_url}/widgets/42")
+    response = httpx.delete(
+        f"{base_url}/widgets/42", headers={"x-user-id": "u1", "x-tenant-id": "t1"}
+    )
     assert response.status_code == 403
     body = response.json()
     assert body["status"] == 403

@@ -6,6 +6,15 @@ sequenceDiagram
     participant H as Route handler
 
     FA ->>+ RBAC: __call__()
+    RBAC ->>+ Ctx: get_user_id()
+    Ctx -->>- RBAC: the verified user, or None
+
+    alt no verified x-user-id (anonymous, or the identity was rejected)
+        RBAC ->> Log: warn auth: request rejected<br/>claimed_* only, never as verified identity
+        RBAC -->> FA: raise UnauthorizedException
+        FA -->> H: 401 unauthorized problem (a roles header alone never authenticates)
+    end
+
     RBAC ->>+ Ctx: get_roles()
     Ctx -->>- RBAC: validated roles (a tuple, empty when anonymous or the identity was rejected)
 

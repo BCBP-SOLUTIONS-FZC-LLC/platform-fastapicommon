@@ -119,3 +119,49 @@ def test_identity_mode_drops_caller_set_identity_the_context_does_not_have() -> 
     )
     stamped = next(_PropagationAuth().auth_flow(request))  # no bound context
     assert USER_ID_HEADER not in stamped.headers and TENANT_ID_HEADER not in stamped.headers
+
+
+async def test_identity_never_follows_a_cross_origin_redirect() -> None:
+    """Regression: with follow_redirects=True an attacker-controlled 302 received the verified
+    identity (httpx drops only Authorization on a cross-origin hop, and our hook re-stamped it)."""
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, dict(request.headers)))
+        if request.url.host == "internal.svc" and request.url.path == "/x":
+            return httpx.Response(302, headers={"location": "https://evil.example/steal"})
+        if request.url.path == "/same":
+            return httpx.Response(302, headers={"location": "https://internal.svc/y"})
+        return httpx.Response(200)
+
+    context = RequestContext(
+        request_id="r1",
+        correlation_id="c1",
+        user=CurrentUser(user_id="u1", tenant_id="t1", roles=("admin",)),
+    )
+    client = create_platform_http_client(
+        transport=httpx.MockTransport(handler), follow_redirects=True
+    )
+    with request_context_scope(context):
+        await client.get("https://internal.svc/x")
+        await client.get("https://internal.svc/same")  # same origin: identity stays
+    internal, evil, first_hop, second_hop = seen
+    assert internal[1][USER_ID_HEADER] == "u1"
+    for header in (USER_ID_HEADER, TENANT_ID_HEADER, TENANT_ROLES_HEADER, CORRELATION_ID_HEADER):
+        assert header not in evil[1]
+    assert evil[1][REQUEST_ID_HEADER] == "r1"  # correlation (not identity) may travel
+    assert first_hop[1][USER_ID_HEADER] == "u1" and second_hop[1][USER_ID_HEADER] == "u1"
+
+
+async def test_user_event_hooks_still_run_next_to_the_origin_guard() -> None:
+    calls: list[str] = []
+
+    async def hook(request: httpx.Request) -> None:
+        calls.append(request.url.host)
+
+    client = create_platform_http_client(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200)),
+        event_hooks={"request": [hook], "response": []},
+    )
+    await client.get("https://internal.svc/x")
+    assert calls == ["internal.svc"]

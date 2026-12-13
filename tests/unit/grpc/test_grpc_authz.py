@@ -356,3 +356,59 @@ def test_auth_rejects_an_over_cap_roles_header(auth_channel: grpc.Channel) -> No
         _calls(auth_channel)["Unary"](metadata=metadata)
     assert info.value.code() is grpc.StatusCode.UNAUTHENTICATED
     assert info.value.details() == "invalid tenant roles"
+
+
+class ReturnsCoroutine:
+    """A plain ``def`` that returns a coroutine: not detectable as async up front."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def authorize(self, context: Any, action: str, resource: str) -> Any:
+        async def inner() -> None:
+            self.calls += 1
+
+        return inner()
+
+
+def test_a_sync_authorizer_returning_a_coroutine_on_a_threaded_server_is_internal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    server, channel = _permission_channel(ReturnsCoroutine())  # type: ignore[arg-type]
+    try:
+        with pytest.raises(grpc.RpcError) as info:
+            _calls(channel)["Unary"](metadata=IDENTITY)
+    finally:
+        channel.close()
+        server.stop(None)
+    assert info.value.code() is grpc.StatusCode.INTERNAL
+
+
+async def test_aio_a_sync_authorizer_runs_off_the_event_loop_and_may_return_a_coroutine(
+    aio_serve: Any,
+) -> None:
+    import threading
+
+    loop_thread = threading.get_ident()
+    seen: list[int] = []
+
+    class SyncPolicy(Policy):
+        def authorize(self, context: Any, action: str, resource: str) -> None:
+            seen.append(threading.get_ident())
+            assert context.user_id == "u1"  # the request context travels to the worker thread
+
+    sync = SyncPolicy()
+    returns_coro = ReturnsCoroutine()
+    for policy in (sync, returns_coro):
+        channel = await aio_serve(
+            [
+                AsyncContextServerInterceptor(),
+                AsyncRequirePermissionServerInterceptor("a", "r", policy),
+            ]
+        )
+        assert (
+            await channel.unary_unary("/t.T/Unary", _ident, _ident)(b"x", metadata=IDENTITY)
+            == b"ok"
+        )
+    assert seen and seen[0] != loop_thread  # a blocking policy cannot stall the loop
+    assert returns_coro.calls == 1

@@ -27,3 +27,17 @@ FastAPI.
 6. Point log/metrics/tracing dashboards at the new service; metric names, label names and
    header contracts are the same, so existing `platform_*` dashboards work without
    modification.
+
+## Upgrading from 0.8.x to 0.9.0
+
+`0.9.0` tracks platform-gincommon `v2.10.2` and changes five behaviours (`VERSIONING.md` § Recorded exceptions); no public name was removed. Act on:
+
+1. **Metrics identity mismatch raises.** A second `init_metrics` / `create_platform_app` with a different domain, service, environment or version raises `MetricsIdentityMismatchError`. Tests that build apps with different identities pass `init_metrics(..., registry=CollectorRegistry())`.
+2. **RBAC 403 detail is fixed:** `The identity is not allowed to perform this operation.` (no role named). Stop matching the old `Requires role '...'` text; branch on `status` / `type` / `errorCode`.
+3. **gRPC client metadata is set, not appended**, and now includes `x-tenant-roles` and `traceparent` on all four call arities. Use `ClientPropagationInterceptor` for calls leaving the trust boundary; `ClientIdentityInterceptor` / `ContextClientInterceptor` only for trusted internal services. `create_platform_http_client(forward_identity=False)` is the HTTP counterpart.
+4. **gRPC streams are observed:** spans, `platform_grpc_*` metrics (with summed message bytes) and one `grpc_request` log when the stream ends. Expect stream series on dashboards.
+5. **A raising readiness check answers `503 not_ready`** instead of a 500.
+
+Also fixed (check your assumptions): the role dependencies now answer 401 for a request with roles but no `x-user-id`; `create_platform_http_client(follow_redirects=True)` no longer sends identity to another origin on a redirect; `TimeoutServerInterceptor` runs sync handlers on a bounded pool (`max_concurrent`, default 64: size it like the server's `max_workers`); the package now ships `py.typed`.
+
+New and optional: `RequireAuthServerInterceptor` / `RequirePermissionServerInterceptor` (inside the context interceptor), `TimeoutServerInterceptor`, `register_health`, `register_known_methods`, `RequirePermission` with an `Authorizer`, `start_span` / `SpanRef` / `set_span_attribute`, `push_metrics`, `problem.openapi_components`. The `grpc` extra now installs `grpcio-health-checking`.

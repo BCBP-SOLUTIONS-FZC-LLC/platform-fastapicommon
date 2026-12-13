@@ -684,3 +684,19 @@ def test_a_real_build_version_upgrades_an_established_unknown_one(
         init_metrics(
             MetricsOptions("svc", domain="workflow", environment="dev", build_version="2.0.0")
         )
+
+
+def test_set_version_with_the_same_version_keeps_the_series(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``platform_build_info`` always has exactly one series; relabelling never leaves a gap."""
+    _clear_identity_env(monkeypatch)
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("svc", domain="workflow", environment="dev"), registry=registry)
+    platform = platform_metrics()
+    assert platform is not None
+    identity = metrics_identity()
+    assert identity is not None
+    platform.set_version(identity)  # unchanged: still one series
+    labels = {"domain": "workflow", "service": "svc", "environment": "dev"}
+    assert registry.get_sample_value("platform_build_info", {**labels, "version": "unknown"}) == 1
