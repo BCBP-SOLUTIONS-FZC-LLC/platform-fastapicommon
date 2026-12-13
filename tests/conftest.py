@@ -18,6 +18,7 @@ def _isolate_metrics_state() -> Iterator[None]:
     saved = dataclasses.replace(platform._state)
     before = set(REGISTRY._collector_to_names)
     yield
+    platform.reset_grpc_methods()
     for collector in set(REGISTRY._collector_to_names) - before:
         if isinstance(collector, platform._WithoutCreatedSeries):
             REGISTRY.unregister(collector)

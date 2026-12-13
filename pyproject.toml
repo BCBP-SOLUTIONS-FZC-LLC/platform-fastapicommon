@@ -38,7 +38,7 @@ dependencies = [
 fastapicommon-metricslint = "fastapicommon.metrics.lint:main"
 
 [project.optional-dependencies]
-grpc = ["grpcio>=1.62"]
+grpc = ["grpcio>=1.62", "grpcio-health-checking>=1.62"]
 # Not part of the library's public API — exists only so the Dockerfile can install what
 # examples/fastapi_service needs. Plain uvicorn: the image needs neither --reload (watchfiles)
 # nor uvloop / httptools / websockets / PyYAML / python-dotenv (about 26 MB); `make run` uses
@@ -68,6 +68,7 @@ dev = [
     # suite and `make run` — matches platform-pgcommon-py's convention of duplicating
     # optional-extra deps into dev.
     "grpcio>=1.62",
+    "grpcio-health-checking>=1.62",
     "grpcio-tools>=1.62",
     "types-protobuf",
     "uvicorn[standard]>=0.29",
@@ -129,5 +130,5 @@ mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["grpc.*", "prometheus_client.*"]
+module = ["grpc.*", "grpc_health.*", "prometheus_client.*"]
 ignore_missing_imports = true

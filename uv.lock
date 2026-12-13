@@ -709,6 +709,19 @@ wheels = [
 ]
 
 [[package]]
+name = "grpcio-health-checking"
+version = "1.86.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "grpcio" },
+    { name = "protobuf" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/59/8c/1cf76443faeecb47a2a8f1bd38656f5dfd8476e89f1b8b6e165f6d370c24/grpcio_health_checking-1.86.0.tar.gz", hash = "sha256:3a302544348587b4901ab1e3488e055b4ba140aa9759535aeb02fc31c3ea983e", size = 17994, upload-time = "2026-11-30T12:24:53.764Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/93/d8/0fc2665e3fe238fb8486a75cbcccb76021176cc0ecc4c5e444da176977a0/grpcio_health_checking-1.86.0-py3-none-any.whl", hash = "sha256:a5e2f515b27046c99089bf58c2b324c8fc61061212e0cd9259018dcf7cf088c5", size = 20012, upload-time = "2026-11-30T12:23:33.916Z" },
+]
+
+[[package]]
 name = "grpcio-tools"
 version = "1.86.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1565,6 +1578,7 @@ examples = [
 ]
 grpc = [
     { name = "grpcio" },
+    { name = "grpcio-health-checking" },
 ]
 
 [package.dev-dependencies]
@@ -1572,6 +1586,7 @@ dev = [
     { name = "black" },
     { name = "griffe" },
     { name = "grpcio" },
+    { name = "grpcio-health-checking" },
     { name = "grpcio-tools" },
     { name = "mypy" },
     { name = "pip-audit" },
@@ -1589,6 +1604,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115.10" },
     { name = "grpcio", marker = "extra == 'grpc'", specifier = ">=1.62" },
+    { name = "grpcio-health-checking", marker = "extra == 'grpc'", specifier = ">=1.62" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "opentelemetry-api", specifier = ">=1.28" },
     { name = "opentelemetry-exporter-otlp-proto-grpc", specifier = ">=1.28" },
@@ -1608,6 +1624,7 @@ dev = [
     { name = "black", specifier = ">=24.3" },
     { name = "griffe", specifier = ">=2.3.2" },
     { name = "grpcio", specifier = ">=1.62" },
+    { name = "grpcio-health-checking", specifier = ">=1.62" },
     { name = "grpcio-tools", specifier = ">=1.62" },
     { name = "mypy", specifier = ">=1.9" },
     { name = "pip-audit", specifier = ">=2.7" },

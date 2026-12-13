@@ -142,17 +142,39 @@ _GRPC_METHOD = re.compile(r"/[A-Za-z0-9_.]+/[A-Za-z0-9_]+")
 MAX_GRPC_METHOD_LEN = 256
 
 
+_known_grpc_methods: set[str] = set()
+
+
+def register_grpc_methods(*methods: str) -> None:
+    """Switch the process into allow-list mode for ``grpc_method`` (Go ``RegisterGRPCMethods``):
+    afterwards only these (and earlier registered) full methods keep their label, every other
+    one is ``unknown``. Additive; malformed names are ignored."""
+    _known_grpc_methods.update(m for m in methods if _well_formed_grpc_method(m))
+
+
+def reset_grpc_methods() -> None:
+    """Leave allow-list mode (tests)."""
+    _known_grpc_methods.clear()
+
+
+def _well_formed_grpc_method(full_method: str | None) -> bool:
+    return bool(
+        full_method
+        and len(full_method.encode()) <= MAX_GRPC_METHOD_LEN
+        and _GRPC_METHOD.fullmatch(full_method)
+    )
+
+
 def grpc_method_label(full_method: str | None) -> str:
     """``full_method`` when it is a well-formed ``/package.Service/Method`` of at most 256
     bytes, else ``"unknown"`` (Go ``label.GRPCMethod``), so client-chosen method names cannot
-    explode label or span-name cardinality."""
-    if (
-        not full_method
-        or len(full_method.encode()) > MAX_GRPC_METHOD_LEN
-        or not _GRPC_METHOD.fullmatch(full_method)
-    ):
+    explode label or span-name cardinality. After :func:`register_grpc_methods` only the
+    registered methods keep their label."""
+    if not _well_formed_grpc_method(full_method):
         return UNKNOWN
-    return full_method
+    if _known_grpc_methods and full_method not in _known_grpc_methods:
+        return UNKNOWN
+    return full_method or UNKNOWN
 
 
 def route_template_label(path: str) -> str:
