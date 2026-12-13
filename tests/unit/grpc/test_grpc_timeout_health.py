@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections.abc import AsyncIterator, Iterator
 from concurrent import futures
@@ -15,6 +16,7 @@ from grpc_health.v1 import health_pb2, health_pb2_grpc
 
 from fastapicommon.grpc import (
     AsyncTimeoutServerInterceptor,
+    ContextServerInterceptor,
     TimeoutServerInterceptor,
     register_health,
     register_known_methods,
@@ -57,7 +59,8 @@ HANDLERS = {
 @pytest.fixture
 def sync_channel() -> Iterator[grpc.Channel]:
     server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=4), interceptors=[TimeoutServerInterceptor(0.2)]
+        futures.ThreadPoolExecutor(max_workers=4),
+        interceptors=[ContextServerInterceptor(), TimeoutServerInterceptor(0.2)],
     )
     server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.T", HANDLERS),))
     port = server.add_insecure_port("127.0.0.1:0")
@@ -89,11 +92,15 @@ def test_sync_fast_handler_and_streams_are_untouched(sync_channel: grpc.Channel)
     assert list(stream) == [b"s"]  # streaming RPCs are not limited
 
 
-def test_sync_handler_exception_is_handed_back_not_swallowed(sync_channel: grpc.Channel) -> None:
+def test_sync_handler_exception_is_sanitized_and_never_leaks(
+    sync_channel: grpc.Channel, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
     with pytest.raises(grpc.RpcError) as info:
         _call(sync_channel, "Boom")
-    # Sanitizing is ContextServerInterceptor's job; the timeout wrapper only re-raises.
-    assert info.value.code() is grpc.StatusCode.UNKNOWN
+    assert info.value.code() is grpc.StatusCode.INTERNAL
+    assert info.value.details() == "internal server error"
+    assert SECRET not in caplog.text
 
 
 def test_sync_a_zero_limit_is_a_noop() -> None:

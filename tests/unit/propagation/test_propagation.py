@@ -111,3 +111,11 @@ def test_identity_mode_never_forwards_an_unverified_roles_header() -> None:
     with request_context_scope(context):
         stamped = next(_PropagationAuth().auth_flow(request))
     assert TENANT_ROLES_HEADER not in stamped.headers
+
+
+def test_identity_mode_drops_caller_set_identity_the_context_does_not_have() -> None:
+    request = httpx.Request(
+        "GET", "https://internal/x", headers={USER_ID_HEADER: "forged", TENANT_ID_HEADER: "forged"}
+    )
+    stamped = next(_PropagationAuth().auth_flow(request))  # no bound context
+    assert USER_ID_HEADER not in stamped.headers and TENANT_ID_HEADER not in stamped.headers

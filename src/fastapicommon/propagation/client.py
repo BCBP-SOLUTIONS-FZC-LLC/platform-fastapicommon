@@ -52,10 +52,13 @@ class _PropagationAuth(httpx.Auth):
             user_id = get_user_id()
             tenant_id = get_tenant_id()
             roles = get_roles()
-            if user_id:
-                request.headers[USER_ID_HEADER] = user_id
-            if tenant_id:
-                request.headers[TENANT_ID_HEADER] = tenant_id
+            # Never forward identity the caller did not verify: a header already on the request
+            # is replaced by the verified value, or dropped when there is none.
+            for header, value in ((USER_ID_HEADER, user_id), (TENANT_ID_HEADER, tenant_id)):
+                if value:
+                    request.headers[header] = value
+                else:
+                    request.headers.pop(header, None)
             if roles:
                 request.headers[TENANT_ROLES_HEADER] = TENANT_ROLES_SEPARATOR.join(roles)
             else:

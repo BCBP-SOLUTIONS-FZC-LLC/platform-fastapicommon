@@ -103,3 +103,24 @@ def test_trace_context_is_injected_and_replaces_an_existing_traceparent() -> Non
         metadata = _run(ClientPropagationInterceptor(), "unary_unary", [("traceparent", "stale")])
     trace_id = f"{span.get_span_context().trace_id:032x}"
     assert metadata["traceparent"].split("-")[1] == trace_id
+
+
+def test_propagation_interceptor_sends_no_baggage_but_the_full_one_does() -> None:
+    """Regression: a "safe on any connection" interceptor must not forward W3C baggage."""
+    from opentelemetry import baggage
+    from opentelemetry import context as otel_context
+
+    exporter = InMemorySpanExporter()
+    init_tracing(
+        TracingConfig(service_name="svc", endpoint="", sample_ratio=1.0, enable_baggage=True),
+        exporter,
+    )
+    token = otel_context.attach(baggage.set_baggage("tenant-note", "secret-value"))
+    try:
+        with new_tracer("t").start_as_current_span("op"):
+            safe = _run(ClientPropagationInterceptor(), "unary_unary")
+            full = _run(ContextClientInterceptor(), "unary_unary")
+    finally:
+        otel_context.detach(token)
+    assert "traceparent" in safe and "baggage" not in safe
+    assert "baggage" in full

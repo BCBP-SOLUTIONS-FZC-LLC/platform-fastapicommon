@@ -6,6 +6,7 @@ from typing import Any
 
 import grpc
 from opentelemetry import propagate
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from fastapicommon.auth.headers import (
     CORRELATION_ID_HEADER,
@@ -21,6 +22,7 @@ from fastapicommon.context import (
     get_request_id,
 )
 
+_TRACE_CONTEXT = TraceContextTextMapPropagator()
 _IDENTITY_KEYS = (USER_ID_HEADER, TENANT_ID_HEADER, TENANT_ROLES_HEADER)
 
 
@@ -53,7 +55,12 @@ class _ClientInterceptor(
         metadata = [(key, value) for key, value in (details.metadata or [])]
         if self._propagation:
             carrier: dict[str, str] = {}
-            propagate.inject(carrier)
+            if self._identity:
+                propagate.inject(carrier)  # the full propagator, baggage included
+            else:
+                # Safe on any connection: trace context only, no baggage (it may carry
+                # application data); the HTTP `forward_identity=False` does the same.
+                _TRACE_CONTEXT.inject(carrier)
             metadata = [(k, v) for k, v in metadata if k.lower() not in carrier]
             metadata.extend(carrier.items())
             existing = {key.lower() for key, _ in metadata}
