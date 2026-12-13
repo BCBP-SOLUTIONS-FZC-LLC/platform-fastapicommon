@@ -5,14 +5,23 @@ from collections.abc import Callable
 from typing import Any
 
 import grpc
+from opentelemetry import propagate
 
 from fastapicommon.auth.headers import (
     CORRELATION_ID_HEADER,
     REQUEST_ID_HEADER,
     TENANT_ID_HEADER,
+    TENANT_ROLES_HEADER,
+    TENANT_ROLES_SEPARATOR,
     USER_ID_HEADER,
 )
-from fastapicommon.context import get_correlation_id, get_request_id, get_tenant_id, get_user_id
+from fastapicommon.context import (
+    get_correlation_id,
+    get_request_context_or_none,
+    get_request_id,
+)
+
+_IDENTITY_KEYS = (USER_ID_HEADER, TENANT_ID_HEADER, TENANT_ROLES_HEADER)
 
 
 class _ClientCallDetails(
@@ -25,11 +34,53 @@ class _ClientCallDetails(
     pass
 
 
-class ContextClientInterceptor(grpc.UnaryUnaryClientInterceptor):  # type: ignore[misc]
-    """Propagates the current RequestContext (``x-user-id``, ``x-tenant-id``,
-    ``x-request-id``, ``x-correlation-id``) onto outbound unary-unary gRPC call
-    metadata.
-    """
+class _ClientInterceptor(
+    grpc.UnaryUnaryClientInterceptor,  # type: ignore[misc]
+    grpc.UnaryStreamClientInterceptor,  # type: ignore[misc]
+    grpc.StreamUnaryClientInterceptor,  # type: ignore[misc]
+    grpc.StreamStreamClientInterceptor,  # type: ignore[misc]
+):
+    """Outbound metadata for all four call arities: ``propagation`` adds the W3C trace context
+    (global propagator) and the request / correlation ids a caller did not set; ``identity``
+    *replaces* ``x-user-id``, ``x-tenant-id`` and ``x-tenant-roles`` from the RequestContext (no
+    roles header when there are none; nothing without a RequestContext)."""
+
+    def __init__(self, *, propagation: bool, identity: bool) -> None:
+        self._propagation = propagation
+        self._identity = identity
+
+    def _details(self, details: grpc.ClientCallDetails) -> grpc.ClientCallDetails:
+        metadata = [(key, value) for key, value in (details.metadata or [])]
+        if self._propagation:
+            carrier: dict[str, str] = {}
+            propagate.inject(carrier)
+            metadata = [(k, v) for k, v in metadata if k.lower() not in carrier]
+            metadata.extend(carrier.items())
+            existing = {key.lower() for key, _ in metadata}
+            for key, value in (
+                (REQUEST_ID_HEADER, get_request_id()),
+                (CORRELATION_ID_HEADER, get_correlation_id()),
+            ):
+                if value and key not in existing:
+                    metadata.append((key, value))
+        context = get_request_context_or_none()
+        if self._identity and context is not None:
+            metadata = [(k, v) for k, v in metadata if k.lower() not in _IDENTITY_KEYS]
+            user = context.user
+            if user.user_id:
+                metadata.append((USER_ID_HEADER, user.user_id))
+            if user.tenant_id:
+                metadata.append((TENANT_ID_HEADER, user.tenant_id))
+            if user.roles:
+                metadata.append((TENANT_ROLES_HEADER, TENANT_ROLES_SEPARATOR.join(user.roles)))
+        return _ClientCallDetails(
+            method=details.method,
+            timeout=details.timeout,
+            metadata=metadata,
+            credentials=details.credentials,
+            wait_for_ready=details.wait_for_ready,
+            compression=details.compression,
+        )
 
     def intercept_unary_unary(
         self,
@@ -37,28 +88,58 @@ class ContextClientInterceptor(grpc.UnaryUnaryClientInterceptor):  # type: ignor
         client_call_details: grpc.ClientCallDetails,
         request: Any,
     ) -> Any:
-        metadata = list(client_call_details.metadata or [])
+        return continuation(self._details(client_call_details), request)
 
-        user_id = get_user_id()
-        tenant_id = get_tenant_id()
-        request_id = get_request_id()
-        correlation_id = get_correlation_id()
+    def intercept_unary_stream(
+        self,
+        continuation: Callable[[grpc.ClientCallDetails, Any], Any],
+        client_call_details: grpc.ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request)
 
-        if user_id:
-            metadata.append((USER_ID_HEADER, user_id))
-        if tenant_id:
-            metadata.append((TENANT_ID_HEADER, tenant_id))
-        if request_id:
-            metadata.append((REQUEST_ID_HEADER, request_id))
-        if correlation_id:
-            metadata.append((CORRELATION_ID_HEADER, correlation_id))
+    def intercept_stream_unary(
+        self,
+        continuation: Callable[[grpc.ClientCallDetails, Any], Any],
+        client_call_details: grpc.ClientCallDetails,
+        request_iterator: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request_iterator)
 
-        new_details = _ClientCallDetails(
-            method=client_call_details.method,
-            timeout=client_call_details.timeout,
-            metadata=metadata,
-            credentials=client_call_details.credentials,
-            wait_for_ready=client_call_details.wait_for_ready,
-            compression=client_call_details.compression,
-        )
-        return continuation(new_details, request)
+    def intercept_stream_stream(
+        self,
+        continuation: Callable[[grpc.ClientCallDetails, Any], Any],
+        client_call_details: grpc.ClientCallDetails,
+        request_iterator: Any,
+    ) -> Any:
+        return continuation(self._details(client_call_details), request_iterator)
+
+
+class ClientPropagationInterceptor(_ClientInterceptor):
+    """The caller's W3C trace context and request / correlation ids onto outbound metadata
+    (gincommon ``UnaryClientInterceptor`` / ``StreamClientInterceptor``). It forwards **no
+    identity**, so it is safe on any connection."""
+
+    def __init__(self) -> None:
+        super().__init__(propagation=True, identity=False)
+
+
+class ClientIdentityInterceptor(_ClientInterceptor):
+    """The verified caller identity (``x-user-id``, ``x-tenant-id``, ``x-tenant-roles``) onto
+    outbound metadata, replacing any value already set (gincommon
+    ``UnaryClientIdentityInterceptor``). Opt-in on purpose: install it only on connections to
+    trusted internal services that accept gateway-style identity metadata, never on calls leaving
+    the trust boundary. Combine with :class:`ClientPropagationInterceptor`."""
+
+    def __init__(self) -> None:
+        super().__init__(propagation=False, identity=True)
+
+
+class ContextClientInterceptor(_ClientInterceptor):
+    """Propagation **and** identity in one interceptor (all four call arities): everything
+    :class:`ClientPropagationInterceptor` and :class:`ClientIdentityInterceptor` do. Use it for
+    trusted internal services; for any other destination use the propagation interceptor alone.
+    Values are set, not appended, and ``x-tenant-roles`` is forwarded."""
+
+    def __init__(self) -> None:
+        super().__init__(propagation=True, identity=True)

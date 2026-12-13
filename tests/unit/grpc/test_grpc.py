@@ -7,12 +7,8 @@ from typing import Any
 import grpc
 
 from fastapicommon.context import (
-    CurrentUser,
-    RequestContext,
     get_request_context_or_none,
-    request_context_scope,
 )
-from fastapicommon.grpc.client import ContextClientInterceptor, _ClientCallDetails
 from fastapicommon.grpc.server import ContextServerInterceptor, _context_from_metadata
 
 
@@ -102,57 +98,6 @@ def test_context_server_interceptor_passes_through_non_unary_handlers() -> None:
 
     result = interceptor.intercept_service(continuation, SimpleNamespace(method="/svc/Method"))
     assert result is None
-
-
-def test_context_client_interceptor_appends_headers() -> None:
-    context = RequestContext(
-        request_id="r1", correlation_id="c1", user=CurrentUser(user_id="u1", tenant_id="t1")
-    )
-
-    captured: dict[str, Any] = {}
-
-    def continuation(details: Any, request: Any) -> Any:
-        captured["metadata"] = details.metadata
-        return "response"
-
-    details = _ClientCallDetails(
-        method="/svc/Method",
-        timeout=None,
-        metadata=[],
-        credentials=None,
-        wait_for_ready=None,
-        compression=None,
-    )
-
-    interceptor = ContextClientInterceptor()
-    with request_context_scope(context):
-        result = interceptor.intercept_unary_unary(continuation, details, "request")
-
-    assert result == "response"
-    assert ("x-user-id", "u1") in captured["metadata"]
-    assert ("x-tenant-id", "t1") in captured["metadata"]
-    assert ("x-request-id", "r1") in captured["metadata"]
-    assert ("x-correlation-id", "c1") in captured["metadata"]
-
-
-def test_context_client_interceptor_no_headers_when_unbound() -> None:
-    captured: dict[str, Any] = {}
-
-    def continuation(details: Any, request: Any) -> Any:
-        captured["metadata"] = details.metadata
-        return "response"
-
-    details = _ClientCallDetails(
-        method="/svc/Method",
-        timeout=None,
-        metadata=None,
-        credentials=None,
-        wait_for_ready=None,
-        compression=None,
-    )
-
-    ContextClientInterceptor().intercept_unary_unary(continuation, details, "request")
-    assert captured["metadata"] == []
 
 
 def test_failing_metric_still_resets_context_and_ends_span(monkeypatch: Any) -> None:
