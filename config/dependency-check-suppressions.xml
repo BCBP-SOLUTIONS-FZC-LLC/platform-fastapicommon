@@ -9,7 +9,7 @@
   The scan reads the installed distributions of the locked runtime set (see
   .github/scripts/dependency-check.sh) and matches CPEs by name, so a finding on a package this
   library does not call, or on a different product with the same name, is suppressed here with
-  the reason; a real finding is fixed by updating the lock (`uv lock --upgrade-package`).
+  the reason; a real finding is fixed by updating the lock (update the lock with `uv lock -P <package>`).
 
   No suppression is needed today.
 -->
