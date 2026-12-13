@@ -42,7 +42,7 @@ jobs:
     name: dependency-scan
     if: ${{ !inputs.skip }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +64,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cache the NVD data
-        uses: actions/cache@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+      # Restore here and save in an `always()` step below (a plain actions/cache saves only after
+      # a successful job): a failed NVD update keeps what it downloaded for the next attempt.
+      - name: Restore the NVD data
+        uses: actions/cache/restore@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
         with:
           path: ${{ runner.temp }}/dependency-check/data
           key: nvd-${{ github.run_id }}
@@ -75,6 +77,13 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash .github/scripts/dependency-check.sh
+
+      - name: Save the NVD data
+        uses: actions/cache/save@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        if: always()
+        with:
+          path: ${{ runner.temp }}/dependency-check/data
+          key: nvd-${{ github.run_id }}
 
       - name: Upload the report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

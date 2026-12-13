@@ -45,14 +45,33 @@ uv pip install --quiet --python "$scan/venv" --no-deps -r "$scan/requirements.tx
 site="$(find "$scan/venv" -type d -name site-packages | head -n 1)"
 [ -n "$site" ] || { echo "::error title=Dependency-Check::no site-packages in the scan venv"; exit 1; }
 
+dc="$home/dependency-check/bin/dependency-check.sh"
+nvd=(--nvdApiKey "$NVD_API_KEY" --nvdApiDelay 1000 --nvdMaxRetryCount 10 --disableOssIndex
+  --data "$home/data")
+
+# The NVD API answers 5xx (524 timeouts) now and then, and a full first download is 450k records.
+# Update on its own first, retrying: the workflow saves the data directory even when this fails,
+# so every attempt (and the next run) resumes where the last one stopped.
+updated=0
+for attempt in 1 2 3 4; do
+  if "$dc" --updateonly "${nvd[@]}"; then
+    updated=1
+    break
+  fi
+  echo "::warning title=Dependency-Check::NVD update attempt ${attempt} failed; retrying in 30 s"
+  sleep 30
+done
+if [ "$updated" -ne 1 ]; then
+  echo "::error title=Dependency-Check::the NVD data could not be updated after 4 attempts"
+  exit 1
+fi
+
 mkdir -p target
-exec "$home/dependency-check/bin/dependency-check.sh" \
+exec "$dc" \
   --project platform-fastapicommon \
   --scan "$site" \
   --suppression config/dependency-check-suppressions.xml \
-  --nvdApiKey "$NVD_API_KEY" \
-  --nvdApiDelay 1000 \
-  --nvdMaxRetryCount 10 \
+  --noupdate \
   --failOnCVSS "$CVSS_FAIL" \
   --disableOssIndex \
   --data "$home/data" \
