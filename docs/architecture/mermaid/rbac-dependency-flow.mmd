@@ -20,7 +20,7 @@ sequenceDiagram
     alt check fails
         RBAC ->> Log: warn authz: access denied<br/>tenant_id · user_id · roles · action · resource (route template)
         RBAC -->> FA: raise ForbiddenException
-        FA -->> H: 403 forbidden problem (detail names the missing role(s) — LLD OQ-8)
+        FA -->> H: 403 forbidden problem (fixed detail, names no role — LLD OQ-8)
     else check passes
         RBAC -->>- FA: None
         FA ->> H: handler runs

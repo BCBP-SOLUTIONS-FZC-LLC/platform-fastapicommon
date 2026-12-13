@@ -7,7 +7,7 @@
 
 # Digest-pinned (refresh deliberately with `make pin-base-images`, then rescan): the image
 # must be what CI tested, not whatever the floating tags point at on the day of the build.
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
 FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
 
@@ -48,6 +48,7 @@ ARG SOURCE_DATE_EPOCH
 # CVE-2026-124851 (zstd): libzstd1 1.5.7+dfsg-1 -> 1.5.7+dfsg-1+deb13u1.
 # CVE-2026-107494, CVE-2026-124709 (openssl): libssl3t64, openssl, openssl-provider-legacy
 # 3.5.9-1~deb13u1 -> 3.5.10-1~deb13u1.
+# CVE-2026-136270 (glibc): libc6, libc-bin 2.41-12+deb13u5 -> 2.41-12+deb13u6.
 # CVE-2026-135901 (shadow): login.defs, passwd 1:4.17.4-2 -> 1:4.17.4-2+deb13u1.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
@@ -55,6 +56,8 @@ RUN apt-get update \
         libzstd1=1.5.7+dfsg-1+deb13u1 \
         login.defs=1:4.17.4-2+deb13u1 \
         passwd=1:4.17.4-2+deb13u1 \
+        libc6=2.41-12+deb13u6 \
+        libc-bin=2.41-12+deb13u6 \
         libssl3t64=3.5.10-1~deb13u1 \
         openssl=3.5.10-1~deb13u1 \
         openssl-provider-legacy=3.5.10-1~deb13u1 \

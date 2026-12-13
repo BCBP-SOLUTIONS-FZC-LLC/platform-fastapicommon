@@ -18,6 +18,7 @@ from fastapicommon.bootstrap import create_platform_app
 from fastapicommon.config import PlatformSettings
 from fastapicommon.grpc.server import ContextServerInterceptor, _platform_grpc_code
 from fastapicommon.metrics import (
+    MetricsIdentityMismatchError,
     MetricsOptions,
     PrometheusMiddleware,
     init_metrics,
@@ -234,7 +235,7 @@ def test_size_helpers() -> None:
 # --------------------------------------------------------------------------- initialization
 
 
-def test_init_first_call_wins_and_custom_registry_bypasses(
+def test_init_mismatch_raises_and_custom_registry_bypasses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _clear_identity_env(monkeypatch)
@@ -243,8 +244,20 @@ def test_init_first_call_wins_and_custom_registry_bypasses(
     assert platform_metrics_enabled()
     assert metrics_registry() is REGISTRY
 
-    # Already initialized: only validates.
-    init_metrics(IAM)
+    # Already initialized: the same identity is a no-op, a different one is an error naming the
+    # field (gincommon ErrIdentityMismatch; OQ-9).
+    init_metrics(first)
+    with pytest.raises(
+        MetricsIdentityMismatchError,
+        match=r'different identity: domain "iam", already initialized with "workflow"',
+    ):
+        init_metrics(IAM)
+    for other, field in (
+        (MetricsOptions("other", domain="workflow", environment="dev"), "service"),
+        (MetricsOptions("first-svc", domain="workflow", environment="prod"), "environment"),
+    ):
+        with pytest.raises(MetricsIdentityMismatchError, match=field):
+            init_metrics(other)
     identity = metrics_identity()
     assert identity is not None
     assert identity.service == "first-svc"
@@ -647,3 +660,27 @@ def test_route_label_without_iter_route_contexts(monkeypatch: pytest.MonkeyPatch
 
     scope = {"type": "http", "method": "GET", "path": "/items/7", "app": app}
     assert http_route_label(scope) == "/items/:item_id"
+
+
+def test_a_real_build_version_upgrades_an_established_unknown_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gincommon's ``upgradeVersion``: ``unknown`` is compatible with any version in either
+    order; two different real versions are a mismatch."""
+    _clear_identity_env(monkeypatch)
+    unknown = MetricsOptions("svc", domain="workflow", environment="dev")
+    init_metrics(unknown)
+    init_metrics(MetricsOptions("svc", domain="workflow", environment="dev", build_version="1.4.0"))
+    identity = metrics_identity()
+    assert identity is not None and identity.version == "1.4.0"
+    labels = {"domain": "workflow", "service": "svc", "environment": "dev"}
+    assert REGISTRY.get_sample_value("platform_build_info", {**labels, "version": "1.4.0"}) == 1
+    assert (
+        REGISTRY.get_sample_value("platform_build_info", {**labels, "version": "unknown"}) is None
+    )
+    init_metrics(unknown)  # a later "unknown" inherits the established version
+    assert metrics_identity() == identity
+    with pytest.raises(MetricsIdentityMismatchError, match="version"):
+        init_metrics(
+            MetricsOptions("svc", domain="workflow", environment="dev", build_version="2.0.0")
+        )

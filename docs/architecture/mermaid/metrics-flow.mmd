@@ -5,7 +5,7 @@ flowchart TD
         A2 -- invalid --> AX(["ValueError at startup — nothing published"])
         A2 --> L["_lock"]
         L --> I{"already initialised?"}
-        I -- yes --> W(["return — first identity wins (a different one is silently ignored, LLD OQ-9)"])
+        I -- yes --> W(["return — same identity: no-op; a different one raises MetricsIdentityMismatchError (LLD OQ-9)"])
         I -- no --> PM["PlatformMetrics: every platform_* collector built from its registry entry<br/>const labels domain · service · environment<br/>platform_build_info{version} = 1 · unclassified_errors{http, grpc} = 0"]
     end
 

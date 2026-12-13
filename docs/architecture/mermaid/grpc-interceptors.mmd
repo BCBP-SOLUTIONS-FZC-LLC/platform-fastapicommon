@@ -6,13 +6,13 @@ sequenceDiagram
     participant H as Handler
 
     Note over Client,CCI: outbound call made inside a bound RequestContext
-    Client ->>+ CCI: intercept_unary_unary
-    Note over CCI: append x-user-id, x-tenant-id, x-request-id, x-correlation-id (if set)<br/>no roles, no traceparent (instrument_grpc_client() for that)
+    Client ->>+ CCI: intercept_unary_unary / unary_stream / stream_unary / stream_stream
+    Note over CCI: set (not append) traceparent, x-request-id (kept if set), x-correlation-id,<br/>x-user-id, x-tenant-id, x-tenant-roles (removed when none)<br/>all four arities
     CCI ->>+ Srv: RPC + metadata
     Srv ->>+ CSI: intercept_service(continuation, details)
 
     alt streaming arity
-        Note over CSI: exception sanitizing only (no context, span or metrics)
+        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>message bytes summed
     else aio server, sync handler
         Note over CSI: wrapped like the threaded interceptor, runs in the migration thread pool
     else unary-unary

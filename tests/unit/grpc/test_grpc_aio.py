@@ -249,13 +249,13 @@ async def test_bidi_streams_keep_the_context_and_are_sanitized(
     channel: tuple[grpc.aio.Channel, CollectorRegistry], caplog: pytest.LogCaptureFixture
 ) -> None:
     """Bidirectional streams get the same wrapper as the other streaming kinds: messages flow
-    both ways, and an exception is INTERNAL without its message. Like every streaming RPC they
-    get no request context (a documented gap: handlers bind one with request_context_scope)."""
+    both ways, the handler sees the bound RequestContext, and an exception is INTERNAL without its
+    message (OQ-11: streaming RPCs used to get no context, span or metrics)."""
     ch, _ = channel
     with caplog.at_level(logging.INFO):
         bidi = ch.stream_stream("/test.Aio/Bidi")
         received = [m async for m in bidi(_requests(b"a", b"b"), metadata=IDENTITY)]
-        assert received == [b"unbound:a", b"unbound:b"]
+        assert received == [b"bound:a", b"bound:b"]
 
         call = ch.stream_stream("/test.Aio/BidiFails")(_requests(b"x", b"y"))
         with pytest.raises(grpc.aio.AioRpcError) as err:
@@ -555,6 +555,9 @@ class _NoAbortContext:
     def __init__(self, abort: Any = None) -> None:
         if abort is not None:
             self.abort = abort
+
+    def invocation_metadata(self) -> tuple[()]:
+        return ()
 
 
 async def test_wrapper_reraises_when_the_context_cannot_abort(

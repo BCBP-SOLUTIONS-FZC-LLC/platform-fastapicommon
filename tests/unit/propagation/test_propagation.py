@@ -66,3 +66,56 @@ def test_auth_flow_omits_roles_header_when_no_roles() -> None:
     stamped_request = next(flow)
 
     assert TENANT_ROLES_HEADER not in stamped_request.headers
+
+
+def test_without_forward_identity_only_correlation_headers_leave() -> None:
+    """gincommon PropagateHeaders: no identity, no baggage; the safe mode for any destination."""
+    from opentelemetry import baggage
+    from opentelemetry import context as otel_context
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from fastapicommon.telemetry import TracingConfig, init_tracing, new_tracer
+
+    init_tracing(
+        TracingConfig(service_name="svc", endpoint="", sample_ratio=1.0), InMemorySpanExporter()
+    )
+    context = RequestContext(
+        request_id="r1",
+        correlation_id="c1",
+        user=CurrentUser(user_id="u1", tenant_id="t1", roles=("admin",)),
+    )
+    client = create_platform_http_client(forward_identity=False)
+    assert isinstance(client.auth, _PropagationAuth)
+    request = httpx.Request("GET", "https://third.party/x", headers={TENANT_ROLES_HEADER: "root"})
+    token = otel_context.attach(baggage.set_baggage("secret", "value"))
+    try:
+        with request_context_scope(context), new_tracer("t").start_as_current_span("op"):
+            stamped = next(client.auth.auth_flow(request))
+    finally:
+        otel_context.detach(token)
+    assert stamped.headers[REQUEST_ID_HEADER] == "r1"
+    assert CORRELATION_ID_HEADER not in stamped.headers  # Python-only: identity mode only
+    assert "traceparent" in stamped.headers
+    assert "baggage" not in stamped.headers
+    for header in (USER_ID_HEADER, TENANT_ID_HEADER):
+        assert header not in stamped.headers
+    assert stamped.headers[TENANT_ROLES_HEADER] == "root"  # not ours to touch in this mode
+
+
+def test_identity_mode_never_forwards_an_unverified_roles_header() -> None:
+    """Regression: OQ-6 / gincommon — a roles header the caller did not verify is dropped."""
+    context = RequestContext(
+        request_id="r1", correlation_id="c1", user=CurrentUser(user_id="u1", tenant_id="t1")
+    )
+    request = httpx.Request("GET", "https://internal/x", headers={TENANT_ROLES_HEADER: "root"})
+    with request_context_scope(context):
+        stamped = next(_PropagationAuth().auth_flow(request))
+    assert TENANT_ROLES_HEADER not in stamped.headers
+
+
+def test_identity_mode_drops_caller_set_identity_the_context_does_not_have() -> None:
+    request = httpx.Request(
+        "GET", "https://internal/x", headers={USER_ID_HEADER: "forged", TENANT_ID_HEADER: "forged"}
+    )
+    stamped = next(_PropagationAuth().auth_flow(request))  # no bound context
+    assert USER_ID_HEADER not in stamped.headers and TENANT_ID_HEADER not in stamped.headers

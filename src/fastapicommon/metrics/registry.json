@@ -276,7 +276,8 @@
         "platform-fastapicommon",
         "platform-eventcommon",
         "platform-pgcommon-py",
-        "platform-audit"
+        "platform-audit",
+        "platform-sealing"
       ],
       "cardinality": "fixed"
     },
@@ -748,15 +749,15 @@
       "unit": "seconds",
       "buckets": "dependency_request",
       "status": "proposed",
-      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url) or the configured schema-registry codec (encode, decode) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
+      "help": "Client-observed wall time of one call to an external dependency — SNS (publish, publish_batch), SQS (receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url), the configured schema-registry codec (encode, decode), or a platform-sealing dependency — OpenBao (login, sign, keys, chain), a timestamp authority (stamp, anchor) or the revocation augmenter (extend) — by outcome. The _count series counts calls. receive_message is a long poll: its duration includes up to WaitTimeSeconds (default 20 s) of waiting on an empty queue, so exclude it from latency views (it stays meaningful for error rates).",
       "labels": [
         "dependency",
         "operation",
         "outcome"
       ],
       "aggregation": "Error ratio: sum by (domain, service, dependency) (rate(platform_dependency_request_seconds_count{outcome=\"error\"}[5m])) / sum by (domain, service, dependency) (rate(platform_dependency_request_seconds_count[5m])). p99 (long-poll receives excluded): histogram_quantile(0.99, sum by (le, domain, service, dependency, operation) (rate(platform_dependency_request_seconds_bucket{operation!=\"receive_message\"}[5m]))).",
-      "cardinality": "dependency × operation (10 valid pairs) × outcome (2) × 12 buckets.",
-      "governance_notes": "Registry-proposed example in the standard. IAM services register this name with conflicting label sets ({target_service,endpoint} vs {dependency,operation,outcome}); platform-events uses {dependency,operation,outcome}. Where a service's registry already holds another shape the metric is disabled with a RegistrationWarning (fail-soft). Values emitted by platform-events: dependency ∈ {sns, sqs, codec}; operation ∈ {publish, publish_batch, receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url, encode, decode}; outcome ∈ {success, error}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum. Values emitted by platform-audit: dependency = auditlog; operation ∈ {write_entry, write_batch}; outcome ∈ {success, failure, error} (failure = a 4xx from Audit Log) (ratified 2026-11-15, platform-audit LLD PA-D32)."
+      "cardinality": "dependency × operation (10 valid pairs for platform-events, plus 7 for platform-sealing) × outcome (2) × 12 buckets.",
+      "governance_notes": "Registry-proposed example in the standard. IAM services register this name with conflicting label sets ({target_service,endpoint} vs {dependency,operation,outcome}); platform-events uses {dependency,operation,outcome}. Where a service's registry already holds another shape the metric is disabled with a RegistrationWarning (fail-soft). Values emitted by platform-events: dependency ∈ {sns, sqs, codec}; operation ∈ {publish, publish_batch, receive_message, delete_message, change_message_visibility, send_message, get_queue_attributes, get_queue_url, encode, decode}; outcome ∈ {success, error}. Other emitters use the global label vocabulary; governance to decide whether to ratify a closed platform-wide enum. Values emitted by platform-audit: dependency = auditlog; operation ∈ {write_entry, write_batch}; outcome ∈ {success, failure, error} (failure = a 4xx from Audit Log) (ratified 2026-11-15, platform-audit LLD PA-D32). Values emitted by platform-sealing (proposed 2026-12-11): dependency ∈ {openbao, tsa, augmenter}; operation: openbao ∈ {login, sign, keys, chain}, tsa ∈ {stamp, anchor}, augmenter = extend; outcome ∈ {success, error}."
     },
     {
       "name": "platform_event_propagation_seconds",
@@ -1603,6 +1604,100 @@
       "aggregation": "Joined per pod with platform_audit_runner_last_tick_timestamp_seconds; not aggregated.",
       "cardinality": "operation (≤2) per pod.",
       "governance_notes": "Owned by platform-audit (shared AL-5/AL-6 audit-delivery library). Ratified by observability governance on 2026-11-15 (platform-audit LLD PA-D32): promoted to a platform standard; the delivery SLO on platform_audit_delivery_lag_seconds is enforced. Changes to names, labels, label values, bucket boundaries or SLO semantics require governance review."
+    },
+    {
+      "name": "platform_sealing_operations_total",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "counter",
+      "status": "approved",
+      "help": "One per public call of the platform-sealing library, by operation, outcome and reason. reason is empty when outcome=success; otherwise a library failure class, or unknown for an error outside the library's taxonomy.",
+      "labels": [
+        "operation",
+        "outcome",
+        "reason"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ],
+        "outcome": [
+          "success",
+          "error"
+        ],
+        "reason": [
+          "",
+          "key_service",
+          "no_chain",
+          "cert_expired",
+          "cert_untrusted",
+          "cert_revoked",
+          "revocation_unavailable",
+          "revocation_missing",
+          "augmenter_unavailable",
+          "augment_invalid",
+          "timestamp_unreachable",
+          "timestamp_refused",
+          "timestamp_untrusted",
+          "invalid_input",
+          "timeout",
+          "canceled",
+          "hash_mismatch",
+          "signature_invalid",
+          "imprint_mismatch",
+          "token_untrusted",
+          "key_unavailable",
+          "unknown"
+        ]
+      },
+      "aggregation": "Error ratio: sum by (domain, service, operation) (rate(platform_sealing_operations_total{outcome=\"error\"}[5m])) / sum by (domain, service, operation) (rate(platform_sealing_operations_total[5m])).",
+      "cardinality": "operation (7) × outcome (2) × reason (21 + empty). No tenant id, digest or free text is ever a label value.",
+      "governance_notes": "Owned by platform-sealing (hand-off docs/observability/handoff-platform-sealing.md, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
+    },
+    {
+      "name": "platform_sealing_duration_seconds",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "histogram",
+      "unit": "seconds",
+      "buckets": "request_duration",
+      "status": "approved",
+      "help": "Wall time of one public call of the platform-sealing library, by operation.",
+      "labels": [
+        "operation"
+      ],
+      "label_values": {
+        "operation": [
+          "record",
+          "pdf",
+          "stamp",
+          "anchor",
+          "verify",
+          "verify_pdf",
+          "verify_anchor"
+        ]
+      },
+      "aggregation": "p99: histogram_quantile(0.99, sum by (le, domain, service, operation) (rate(platform_sealing_duration_seconds_bucket[5m]))).",
+      "cardinality": "operation (7) × 17 buckets.",
+      "governance_notes": "Owned by platform-sealing (hand-off docs/observability/handoff-platform-sealing.md, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
+    },
+    {
+      "name": "platform_sealing_chain_cache_entries",
+      "tier": "platform",
+      "owner": "platform-sealing",
+      "type": "gauge",
+      "status": "approved",
+      "help": "Certificate chains cached by the transit client, one per tenant and key version, per process.",
+      "labels": [],
+      "aggregation": "max by (domain, service) (platform_sealing_chain_cache_entries) — per-process caches.",
+      "cardinality": "One series per service instance.",
+      "governance_notes": "Owned by platform-sealing (hand-off docs/observability/handoff-platform-sealing.md, 2026-12-11). Ratified by observability governance (names, labels and the reason vocabulary; approval relayed by the platform-sealing maintainer on 2026-12-12): promoted from proposed. outcome uses the registry enum (success|error), not ok|error as in the hand-off."
     },
     {
       "name": "iam_auth_events_total",

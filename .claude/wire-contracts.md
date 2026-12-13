@@ -13,7 +13,7 @@ fastapicommon owns **no database and no persisted state**. What it owns instead 
 | `traceparent` (+ `baggage` when `OTEL_PROPAGATOR_BAGGAGE`) | W3C | a new root trace |
 | `X-Forwarded-For`, `X-Real-IP` | believed only when the socket peer is in `TRUSTED_PROXIES`; XFF walked from the right to the first untrusted hop; all trusted → leftmost; invalid hop ends the walk; a non-IP peer is never trusted | the client IP is the peer |
 
-gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authenticated_user` turns a rejection into a 401 with gincommon's detail: `Ambiguous x-user-id header.`, `Ambiguous x-tenant-id header.`, `Invalid tenant roles.`, or `Missing or invalid authentication headers.`.
+gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authenticated_user` turns a rejection into a 401 with gincommon's detail: `Ambiguous x-user-id header.`, `Ambiguous x-tenant-id header.`, `Invalid tenant roles.`, or `Missing or invalid authentication headers.`. gRPC (`RequireAuthServerInterceptor`): `UNAUTHENTICATED` `missing|ambiguous|blank|invalid <key>` / `invalid tenant roles`; `RequirePermissionServerInterceptor`: `UNAUTHENTICATED` without a verified identity, `PERMISSION_DENIED forbidden`, `INTERNAL internal server error`. The RBAC 403 detail is always `The identity is not allowed to perform this operation.`.
 
 ## Response Headers
 
@@ -24,7 +24,7 @@ gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authen
 | Client | Sends |
 |---|---|
 | `create_platform_http_client()` | `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` — to **any** host (internal services only, OQ-6) |
-| `ContextClientInterceptor` (+ `instrument_grpc_client()` for `traceparent`) | ids and identity, no roles; unary calls only (OQ-7) |
+| `ClientPropagationInterceptor` / `ClientIdentityInterceptor` / `ContextClientInterceptor` (both) | metadata is set, never appended: `traceparent`, `x-request-id` (kept if set), `x-correlation-id`; identity `x-user-id`, `x-tenant-id`, `x-tenant-roles` replaced (no roles header without roles); all four arities (OQ-7 resolved) |
 
 ## RFC 9457 Problem Types
 
@@ -59,7 +59,9 @@ Keys `level` (`debug|info|warn|error`), `ts` (Unix seconds; ISO8601 in `LOG_FILE
 | `http_request` | info 1xx–3xx · warn 4xx · error 5xx · debug when aborted | `method`, `path` (route template), `status`, `duration_ms` (float ms), verified identity or `claimed_*`, `aborted` |
 | `grpc_request` | info OK · warn client codes · error otherwise | `method` (bounded), `grpc_code` (Go names), `duration_ms` |
 | `auth: request rejected` | warn | `reason`, `method`, `route`, `status`, `client_ip`, `claimed_user_id`, `claimed_tenant_id` |
-| `authz: access denied` | warn | `roles`, `action` (`require_role:<r>`), `resource` |
+| `authz: access denied` | warn | `roles`, `action` (`require_role:<r>` or the `RequirePermission` action), `resource` |
+| `authz: internal authorization error` / `grpc authz: internal error` | error | `action`, `resource`, `error_type` (never the message) |
+| `readiness_check_failed` | warn | `error_type` |
 | `problem response` | warn | `traceId`, `type`, `status`, `errorCode`, `service`, `tenantId` |
 | `unclassified error` | error | `classified=false`, `error_type`, `error_chain` (≤ 8), `stack` (≤ 30 frames); **never the message** |
 | `rate limited` | warn, ≤ 1/route/s | `route`, `method`, `status`, `suppressed` |

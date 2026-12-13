@@ -64,10 +64,10 @@ Then add it to the [Registered Prometheus metrics](./ARCHITECTURE.md#registered-
 
 ## Replacing logger or RBAC
 
-Unlike platform-gincommon, there is no `port.Logger` / `port.Authorizer` to implement:
+Unlike platform-gincommon, there is no `port.Logger` to implement, and `Authorizer` is a small protocol (`fastapicommon.rbac`) the service implements:
 
 - **Logger:** `fastapicommon.logging` configures structlog through the stdlib root logger; services add stdlib handlers or structlog processors rather than replacing the logger. The library's own entries keep their fields and layout.
-- **RBAC:** `RequireRole` / `RequireAnyRole` / `RequireAllRoles` check the validated roles. Tenant- or resource-scoped policy is a FastAPI dependency in the service, built on `get_request_context()`, raising `ForbiddenException`.
+- **RBAC:** `RequireRole` / `RequireAnyRole` / `RequireAllRoles` check the validated roles. Tenant- or resource-scoped policy is an `Authorizer` the service implements and `RequirePermission` (HTTP) or `RequirePermissionServerInterceptor` (gRPC) calls; the library maps `AccessDenied` to 403 / `PERMISSION_DENIED` and any other failure to 500 / `INTERNAL` without the message.
 
 ## Testing requirements
 

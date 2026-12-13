@@ -40,9 +40,19 @@ from fastapicommon.problem.core import (
     utc_timestamp,
     valid_extension_name,
 )
+from fastapicommon.problem.openapi import (
+    add_problem_openapi,
+    openapi_components,
+    problem_responses,
+    standard_responses,
+)
 from fastapicommon.problem.strict import StrictModel
 
 __all__ = [
+    "add_problem_openapi",
+    "openapi_components",
+    "problem_responses",
+    "standard_responses",
     "CODE_REQUEST_TIMEOUT",
     "CODE_ROUTE_NOT_FOUND",
     "DEFAULT_PROBLEM_TYPE_BASE",

@@ -5,6 +5,10 @@ from collections.abc import Awaitable, Callable
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 
+from fastapicommon.logging import get_logger
+
+_logger = get_logger("fastapicommon.health")
+
 ReadinessCheck = Callable[[], "Awaitable[bool] | bool"]
 
 
@@ -28,9 +32,14 @@ def create_health_router(readiness_checks: list[ReadinessCheck] | None = None) -
     @router.get("/ready", include_in_schema=False)
     async def ready() -> JSONResponse:
         for check in checks:
-            result = check()
-            if isinstance(result, Awaitable):
-                result = await result
+            try:
+                result = check()
+                if isinstance(result, Awaitable):
+                    result = await result
+            except Exception as exc:
+                # A raising check is "not ready", never a 500; only its type is logged (OQ-18).
+                _logger.warning("readiness_check_failed", error_type=type(exc).__name__)
+                result = False
             if not result:
                 return JSONResponse(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

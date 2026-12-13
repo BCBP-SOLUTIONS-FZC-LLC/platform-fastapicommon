@@ -19,13 +19,13 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 
 | Suite | Where | Covers |
 |---|---|---|
-| Unit | `tests/unit/<subpackage>/` (409 tests, no Docker) | every module; real threaded and `grpc.aio` servers on loopback; Zap output parsed from stderr; isolated `CollectorRegistry` / `InMemorySpanExporter` |
+| Unit | `tests/unit/<subpackage>/` (493 tests, no Docker) | every module; real threaded and `grpc.aio` servers on loopback; Zap output parsed from stderr; isolated `CollectorRegistry` / `InMemorySpanExporter` |
 | Integration | `tests/integration/` (31, in-process) | `create_platform_app()` end to end: wiring and lifespans, signals for success / 404 / 500 / aborted / cancelled, 401 problems with audit entries, mounted routes, the library's own scrape against the registry |
 | E2E | `tests/e2e/` (6, Docker) | the built image over HTTP |
 | Smoke | `smoke-tests.sh` (CI `Smoke tests`, `make smoke-test`) | image ≤ 170 MB uncompressed, startup failure on invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, no pip |
 | Compatibility | CI | Python 3.13 / 3.14 / 3.15 matrix (3.12 in the required `test` job); `lowest-deps.sh` (every runtime dependency at its floor: FastAPI 0.115.10, Starlette 0.46); platform-interop-tests (`error_shape`: a Go and a Python 401 are the same problem) |
 
-**Status (2026-12-02, `0.8.0`):** 449 tests (412 unit, 31 integration, 6 e2e; all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
+**Status (2026-12-02, `0.8.0`):** 530 tests (493 unit, 31 integration, 6 e2e; all dependencies at their latest versions); coverage **100%** line and branch over unit + integration (gate ≥ 90%); six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Running `lowest-deps.sh` locally replaces `.venv` — run it in a copy of the repository.
 
 **Canonical tests (do not break):** LLD §14.5 (T-1 … T-16) and README § Canonical tests — unclassified errors on HTTP / threaded / aio, aborted and cancelled requests, timeout cancellation, the tracing provider contract, context isolation, identity validation on both transports, trusted-proxy client IP, and `test_vendored_registry_is_identical_to_gincommon`.
 
@@ -33,8 +33,9 @@ make run          # example service on :8080: APP_ENV=dev, OBSERVABILITY_DOMAIN=
 
 Ported from platform-gincommon; job logic in `.github/scripts/*` (shellcheck-clean); every third-party action pinned by SHA.
 
-- **`ci.yml`** (PRs and pushes to `main`): `detect changes` (docs-only → gated jobs skip but report) → `validate-test` ∥ `validate-quality` ∥ `build-image` (Hadolint, `.dockerignore`, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix; SARIF; SBOM) and `smoke` → `interop` → `pr-summary` → `push` (main only; fingerprint-checked; Cosign sign + verify).
+- **`ci.yml`** (PRs and pushes to `main`): `detect changes` (docs-only → gated jobs skip but report) → `validate-test` ∥ `validate-quality` ∥ `validate-dependencies` ∥ `build-image` (Hadolint, `.dockerignore`, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix; SARIF; SBOM) and `smoke` → `interop` → `pr-summary` → `push` (main only; fingerprint-checked; Cosign sign + verify).
 - **`validate-test.yml`**: unit + integration with coverage on 3.12 and the ≥ 90% gate (`Validate / Test / test`); 3.13 / 3.14 / 3.15; `lowest direct dependencies`.
+- **`validate-dependencies.yml`** (`Validate / Dependencies / dependency-scan`; ported from platform-gincommon): OWASP Dependency-Check (`.github/scripts/dependency-check.sh`, pinned CLI release and SHA-256) on the locked runtime set (`uv export` as the Dockerfile installs it, in a throwaway venv), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, `until` expiry). Needs the secret `NVD_API_KEY` (without it the scan fails by design). Gates `push` and the release; Trivy and pip-audit stay the primary gates.
 - **`validate-quality.yml`** (`Validate / Quality / quality`): lock check, `uv pip check`, HTML-entity guard, ruff format + black, ruff, mypy `--strict`, `make metrics-lint`, **gincommon parity** at `GINCOMMON_REF` (needs `CI_REPO_READ_TOKEN`), diagram sync, CI-script tests, pip-audit, digest-pinned `FROM`, `make build`.
 - **`docs.yml`** (diagram sync on docs-only changes), **`changelog-check.yml`** (CHANGELOG required for `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt`, `Dockerfile`; Dependabot exempt), **`release.yml`**.
 

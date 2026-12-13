@@ -12,6 +12,7 @@
 #            ├─► build-image ──────┼──► trivy ────────────────┤──► push ──► pypi-publish ──► publish
 #            │                     └──► smoke ────────────────┤
 #            ├─► validate-quality ────────────────────────────┤
+#            ├─► validate-dependencies ───────────────────────┤
 #            └─► api-compat ──────────────────────────────────┘
 #
 # (trivy and smoke need validate-test + build-image, exactly as in ci.yml;
@@ -121,10 +122,10 @@ jobs:
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
       - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.13'
+          version: '0.13.14'
           python-version: '3.12'
 
       # Dispatch ref (main or the tag), HEAD == tag, tag reachable from
@@ -172,6 +173,17 @@ jobs:
       ref: ${{ github.event.inputs.tag || github.ref }}
       require_gincommon_parity: true
 
+  # ── same as ci.yml: OWASP Dependency-Check, blocking at CVSS 7 ────────────
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: verify
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
   # ── release-only gate: no breaking public-API change unless the version may
   # break (griffe vs the highest stable tag below this one; ci.yml runs it as
   # a warning). 0.y.z: a MINOR bump may break, a PATCH may not (VERSIONING.md).
@@ -190,10 +202,10 @@ jobs:
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
       - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.13'
+          version: '0.13.14'
           python-version: '3.12'
 
       - name: Install dependencies (uv sync from uv.lock)
@@ -423,10 +435,10 @@ jobs:
         run: bash .github/scripts/smoke-tests.sh
 
       - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.13'
+          version: '0.13.14'
           python-version: '3.12'
 
       - name: Install dependencies (uv sync from uv.lock)
@@ -467,10 +479,10 @@ jobs:
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
       - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # The uv the Dockerfile pins, so CI and the image resolve and build alike.
-          version: '0.13.13'
+          version: '0.13.14'
           python-version: '3.12'
 
       # Reproducible build (hash-locked backend, SOURCE_DATE_EPOCH), release
@@ -495,7 +507,7 @@ jobs:
   push:
     name: Push image → GHCR
     runs-on: ubuntu-latest
-    needs: [verify, validate-test, validate-quality, api-compat, trivy, smoke, interop, dist]
+    needs: [verify, validate-test, validate-quality, validate-dependencies, api-compat, trivy, smoke, interop, dist]
     timeout-minutes: 25
     outputs:
       digest: ${{ steps.pushed.outputs.digest }}

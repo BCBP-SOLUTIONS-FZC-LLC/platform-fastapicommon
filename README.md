@@ -4,7 +4,7 @@ The platform's shared **FastAPI and gRPC middleware library** for Python service
 
 **Repository:** [github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon](https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon)
 **Package:** `pip install platform-fastapicommon` (import `fastapicommon`) · Python ≥ 3.12 (tested on 3.12, 3.13, 3.14 and 3.15) · **never deployed** — consumers import the package; `examples/` is a reference service whose image exists only for CI smoke tests
-**Design:** a framework-free core (`context`, `auth.validation`, `config`, `problem`) under FastAPI / gRPC / OpenTelemetry adapters and one composition function, `create_platform_app()` ([ARCHITECTURE.md](ARCHITECTURE.md), [LLD](docs/lld/platform-fastapicommon-lld.md)). The observability contract is [`docs/observability/`](docs/observability/README.md) with the generated [metric inventory](docs/observability/metric-registry.md); the registry is **gincommon's** (`src/fastapicommon/metrics/registry.json`, parity-checked in CI). Every HTTP error is an [RFC 9457](docs/problem-details.md) problem (`application/problem+json`) identical to gincommon `v2.1.0`'s, including RFC 9457 §3.2 extension members.
+**Design:** a framework-free core (`context`, `auth.validation`, `config`, `problem`) under FastAPI / gRPC / OpenTelemetry adapters and one composition function, `create_platform_app()` ([ARCHITECTURE.md](ARCHITECTURE.md), [LLD](docs/lld/platform-fastapicommon-lld.md)). The observability contract is [`docs/observability/`](docs/observability/README.md) with the generated [metric inventory](docs/observability/metric-registry.md); the registry is **gincommon's** (`src/fastapicommon/metrics/registry.json`, parity-checked in CI). Every HTTP error is an [RFC 9457](docs/problem-details.md) problem (`application/problem+json`) identical to platform-gincommon's (`v2.10.2` on `main`; 0.8.0 shipped at `v2.8.0`), including RFC 9457 §3.2 extension members.
 
 ---
 
@@ -62,7 +62,7 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 |---|---|---|
 | Request context | `RequestContext`, `CurrentUser`, `get_request_context()`, `get_request_context_or_none()`, `get_request_id`, `get_correlation_id`, `get_tenant_id`, `get_user_id`, `get_roles`, `get_trace_id`, `get_client_ip`, `request_context_scope`, `bind_request_context`, `reset_request_context` | Validated identity and correlation ids anywhere in the request (contextvars) |
 | Authentication | `require_authenticated_user` (401 + audit entry), `get_current_user` | Per-route dependencies |
-| Authorization | `RequireRole(role)`, `RequireAnyRole(*roles)`, `RequireAllRoles(*roles)` | Per-route role checks (403 + `authz: access denied`) |
+| Authorization | `RequireRole(role)`, `RequireAnyRole(*roles)`, `RequireAllRoles(*roles)`, `RequirePermission(action, resource, authorizer)` | Per-route role / permission checks (403 + `authz: access denied`); the `Authorizer` policy is the service's |
 | Validation | `normalize_header_value`, `normalize_request_id`, `parse_roles`, header constants and `MAX_*` limits; `fastapicommon.auth.validation` also has `resolve_identity`, `parse_roles_strict`, `InvalidRolesError`, `MAX_ROLES_HEADER_LEN`, `MAX_ROLES` (not re-exported from `fastapicommon.auth`) | gincommon's validation rules, for both transports |
 
 ### `fastapicommon.exceptions` / `fastapicommon.problem` — RFC 9457 Problem Details
@@ -81,22 +81,22 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 | Group | Symbols | Purpose |
 |---|---|---|
 | Servers | `ContextServerInterceptor(settings=None)`, `AsyncContextServerInterceptor(settings=None)` | Span, validated context, `platform_grpc_*` metrics, `grpc_request`, exception sanitizing; `settings` initialises metrics for a gRPC-only service |
-| Client | `ContextClientInterceptor()` | Outbound identity and ids on unary calls |
+| Client | `ClientPropagationInterceptor()`, `ClientIdentityInterceptor()`, `ContextClientInterceptor()` (both) | Outbound trace context, ids and identity on every call arity |
 
 ### `fastapicommon.telemetry` / `fastapicommon.logging` / `fastapicommon.propagation`
 
 | Group | Symbols | Purpose |
 |---|---|---|
 | Tracing setup | `TracingConfig`, `ensure_tracing`, `init_tracing`, `init_tracing_from_env`, `flush_tracing`, `shutdown_tracing`, `setup_tracing` | `create_platform_app` does it; use these for gRPC-only services or apps built by hand |
-| Tracing outside handlers | `new_tracer(scope)`, `noop_tracer()`, `span_trace_id()`, `record_span_error(exc, description)`, `inject_trace_context(headers)`, `extract_trace_context(carrier)` | Child spans, trace ids for logs, propagation without a request |
+| Tracing outside handlers | `new_tracer(scope)`, `noop_tracer()`, `span_trace_id()`, `record_span_error(exc, description)`, `start_span(name, kind=, links=, attributes=)`, `span_ref_from_context()`, `set_span_attribute(key, value)`, `inject_trace_context(headers)`, `extract_trace_context(carrier)` | Child spans, trace ids for logs, propagation without a request |
 | Logging | `configure_logging(level=None, environment=None)`, `get_logger(name)` | gincommon's Zap layout; `LOG_LEVEL`, `LOG_SAMPLING`, `LOG_FILE` |
-| Outbound HTTP | `create_platform_http_client(**httpx_kwargs)` | `httpx.AsyncClient` stamping identity, ids and `traceparent` |
+| Outbound HTTP | `create_platform_http_client(forward_identity=True, **httpx_kwargs)` | `httpx.AsyncClient` stamping identity, ids and `traceparent` |
 
 ### `fastapicommon.metrics` and `fastapicommon-metricslint` — observability governance
 
 | Symbol / command | Purpose |
 |---|---|
-| `PrometheusMiddleware`, `metrics_router`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
+| `PrometheusMiddleware`, `metrics_router`, `push_metrics(PushConfig(url, job, grouping))`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
 | `new_shared_counter / gauge / histogram(name)` | Tier 1/2 metrics from their registry entry |
 | `new_counter / gauge / histogram(name, documentation, labelnames)` | Tier 3 (`<domain>_<service>_*`), validated at construction |
 | `register_labeled(collector)` | Identity labels on a third-party collector |
@@ -152,7 +152,7 @@ platform-fastapicommon/
 │   ├── config/                         # PlatformSettings (pydantic-settings)
 │   ├── context/                        # CurrentUser, RequestContext, contextvars accessors — no framework deps
 │   ├── auth/                           # header constants, validation (resolve_identity, role caps), require_authenticated_user
-│   ├── rbac/                           # RequireRole / RequireAnyRole / RequireAllRoles
+│   ├── rbac/                           # RequireRole / RequireAnyRole / RequireAllRoles, RequirePermission (permission.py)
 │   ├── middleware/                     # Tracing, Context (trusted proxies), Logging, Timeout — pure ASGI
 │   ├── exceptions/                     # PlatformException hierarchy, RFC 9457 handlers, UnhandledErrorMiddleware
 │   ├── problem/                        # RFC 9457 model, type registry, builder, trace-id resolution, client parsing
@@ -160,7 +160,7 @@ platform-fastapicommon/
 │   ├── metrics/                        # registry.json (VENDORED from gincommon), platform_* collectors, Prometheus middleware,
 │   │                                   #   Tier 1/2/3 constructors, compliance validator, metricslint CLI
 │   ├── telemetry/                      # delegating TracerProvider, TracingConfig, tracer helpers
-│   ├── grpc/                           # Context(Async)ServerInterceptor, ContextClientInterceptor (grpc extra)
+│   ├── grpc/                           # Context(Async)ServerInterceptor, auth / permission / timeout interceptors, health, client interceptors (grpc extra)
 │   ├── health/                         # /health, /live, /ready
 │   ├── propagation/                    # create_platform_http_client (httpx)
 │   └── _errors.py · _scope.py          # internal: exception types / frames, per-request outcome flags
@@ -205,7 +205,7 @@ Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.m
 | **Metrics** | `prometheus-client ≥ 0.20` | `REGISTRY` unless an isolated registry is passed; `_created` timestamp samples dropped (Go emits none) |
 | **Tracing** | OpenTelemetry `≥ 1.28` (tested 1.45), OTLP/gRPC exporter | One delegating global provider (inner SDK provider swapped); in-process fallback when the exporter cannot be created |
 | **Logging** | `structlog ≥ 24.1` through the stdlib root logger | Zap's JSON layout on stderr, console layout in dev / local; sampling off unless `LOG_SAMPLING=true` |
-| **Registry** | Vendored `registry.json` | 133 entries: 23 `approved`, 52 `proposed`, 1 `deprecated`, 57 `removed` (legacy names kept so the lint can name their replacement) |
+| **Registry** | Vendored `registry.json` | 136 entries: 26 `approved`, 52 `proposed`, 1 `deprecated`, 57 `removed` (legacy names kept so the lint can name their replacement) |
 
 ### Sibling platform libraries
 
@@ -321,7 +321,7 @@ logger = get_logger(__name__)
 class ItemService(my_service_pb2_grpc.ItemServiceServicer):
     def GetItem(self, request, context):
         rc = get_request_context()  # bound and validated by the interceptor
-        if not rc.user_id:  # no gRPC auth interceptor: check identity yourself
+        if not rc.user_id:  # identity: install RequireAuthServerInterceptor, or check it yourself
             context.abort(grpc.StatusCode.UNAUTHENTICATED, "missing x-user-id")
         logger.info("get_item", user_id=rc.user_id, tenant_id=rc.tenant_id)
         return my_service_pb2.GetItemResponse(id=request.id)
@@ -347,7 +347,7 @@ An **asyncio** server uses `AsyncContextServerInterceptor` — the same behaviou
 server = grpc.aio.server(interceptors=[AsyncContextServerInterceptor(PlatformSettings())])
 ```
 
-What the interceptors do on every RPC: a server span named after the bounded method (continuing `traceparent`, with baggage), a `RequestContext` validated exactly like HTTP, `platform_grpc_*` metrics, a `grpc_request` log, and exception sanitizing — a status the handler chose (`context.abort`, `set_code`) is kept; any other exception becomes `INTERNAL "internal server error"` and an `unclassified error` entry (types and frames, never the message), where grpcio alone would send `UNKNOWN "Exception calling application: <message>"`. On `grpc.aio`, a deadline or client cancel is recorded as `DeadlineExceeded` / `Canceled`. **Not provided on gRPC:** auth / role interceptors, request timeouts (clients set deadlines), and context / spans / metrics for streaming RPCs (they get sanitizing only; bind context with `request_context_scope`). `examples/grpc_service/server.py` is a runnable variant.
+What the interceptors do on every RPC: a server span named after the bounded method (continuing `traceparent`, with baggage), a `RequestContext` validated exactly like HTTP, `platform_grpc_*` metrics, a `grpc_request` log, and exception sanitizing — a status the handler chose (`context.abort`, `set_code`) is kept; any other exception becomes `INTERNAL "internal server error"` and an `unclassified error` entry (types and frames, never the message), where grpcio alone would send `UNKNOWN "Exception calling application: <message>"`. On `grpc.aio`, a deadline or client cancel is recorded as `DeadlineExceeded` / `Canceled`. Streaming RPCs get the same span, context, metrics and log (written when the stream ends; a client cancel is `Canceled`). Also provided: `RequireAuthServerInterceptor` (exactly one valid `x-user-id` and `x-tenant-id`, `UNAUTHENTICATED` otherwise) and `RequirePermissionServerInterceptor(action, resource, authorizer)` (`PERMISSION_DENIED` / `INTERNAL` / `FAILED_PRECONDITION` without a bound context), each with a `grpc.aio` twin and both inside `Context(Async)ServerInterceptor`; `TimeoutServerInterceptor(seconds)` for unary RPCs (`DEADLINE_EXCEEDED`, cooperative); `register_health(server)` (`grpc.health.v1`, exempt from auth) and `register_known_methods(*services)` (bounds `grpc_method` to the methods served); client side `ClientPropagationInterceptor` (trace + ids, no identity), `ClientIdentityInterceptor` (identity, trusted channels only) and `ContextClientInterceptor` (both), all four call arities. Streams are limited by the timeout interceptor too, and their message bytes feed the size histograms. `examples/grpc_service/server.py` is a runnable variant.
 
 ### 4. Authorization
 
@@ -359,17 +359,17 @@ from fastapicommon.rbac import RequireAllRoles, RequireAnyRole, RequireRole
 async def create_tender(...): ...
 ```
 
-The role dependencies check the **validated** roles (empty when the identity was rejected) and log `authz: access denied` before the 403. Tenant- or resource-scoped policy belongs in the service: decide with `get_request_context()` and raise `ForbiddenException("The identity is not allowed to perform this operation.")` (or a `PlatformException` with your own type).
+The role dependencies check the **validated** roles (empty when the identity was rejected) and log `authz: access denied` before the 403. Tenant- or resource-scoped policy belongs in the service: implement an `Authorizer` and use `Depends(RequirePermission(action, resource, authorizer))` (it is never asked about an anonymous or rejected identity: 401), or decide with `get_request_context()` and raise `ForbiddenException`.
 
 ### 5. Outbound calls
 
 | Destination | HTTP | gRPC | Sends |
 |---|---|---|---|
-| Trusted internal platform service | `create_platform_http_client()` | `grpc.intercept_channel(channel, ContextClientInterceptor())` + `instrument_grpc_client()` | HTTP: `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` · gRPC: the ids and identity (no roles); `traceparent` via `instrument_grpc_client()` |
+| Trusted internal platform service | `create_platform_http_client()` | `grpc.intercept_channel(channel, ContextClientInterceptor())` (traceparent included) | HTTP: `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` · gRPC: `traceparent`, ids, identity and roles (set, not appended) |
 | Third parties (outside the trust boundary) | a plain `httpx` client + `inject_trace_context(headers)` if you want the trace | plain channel | only what you add |
 | No request (jobs, consumers) | `inject_trace_context(headers)` | — | `traceparent` (+ baggage when enabled) |
 
-`create_platform_http_client()` forwards identity to **any** host it is given (LLD OQ-6) — use it only for internal platform services.
+`create_platform_http_client()` forwards identity to **any** host it is given by default (LLD OQ-6) — use it only for internal platform services, and pass `forward_identity=False` (gincommon `PropagateHeaders`: `traceparent`, `x-request-id` only, no identity, no baggage) for anything else. On gRPC, `ClientPropagationInterceptor` is the identity-free counterpart.
 
 ```python
 from fastapicommon.propagation import create_platform_http_client
@@ -632,7 +632,7 @@ Full list with the invariants each pins: [LLD §14.5](docs/lld/platform-fastapic
 
 ### Coverage
 
-`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 446 tests (409 unit, 31 integration, 6 e2e), with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep new code at 100% without new pragmas: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
+`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 530 tests (493 unit, 31 integration, 6 e2e), with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep new code at 100% without new pragmas: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
 
 ---
 
@@ -676,7 +676,7 @@ Boolean values are case-insensitive (`true`/`1`/`yes`, `false`/`0`/`no`); anythi
 | **No global auth** | Every route is anonymous unless it declares `Depends(require_authenticated_user)` or a role dependency; health and `/metrics` routes never should |
 | **Authorization** | The role dependencies check only the validated roles; tenant-scoped policy is the service's |
 | **Client IP** | The socket peer unless `TRUSTED_PROXIES` lists the proxy in front of the service |
-| **Outbound identity** | `create_platform_http_client()` forwards identity to any host — internal platform services only (LLD OQ-6) |
+| **Outbound identity** | `create_platform_http_client()` forwards identity to any host by default — internal platform services only, or pass `forward_identity=False` (LLD OQ-6) |
 | **Log injection and redaction** | The library's own entries strip control characters, cap values at 256 bytes and redact sensitive keys (`*_key`, `password`, `token`, ...); fields a service logs itself are not sanitized |
 | **Error leakage** | No exception message reaches a client, a log or a span — types and code locations only; 5xx problems carry no detail; `tenantId` only from verified identity, never on a 401 |
 | **Trace sampling abuse** | `ParentBased`; on edge services set `OTEL_TRACES_IGNORE_REMOTE_PARENT_SAMPLED=true` |
@@ -763,7 +763,7 @@ Six workflow files, ported from platform-gincommon; shell logic lives in `.githu
 - **`changelog-check.yml`** — PRs touching `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt` or the `Dockerfile` must update `CHANGELOG.md` (Dependabot exempt).
 - **`release.yml`** (`v*` tags or manual) — see [Cutting a release](#cutting-a-release).
 
-**Required repository secret:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases).
+**Required repository secrets:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases); `NVD_API_KEY` — for the OWASP Dependency-Check job (`validate-dependencies.yml`), which fails without it.
 
 ---
 
@@ -779,7 +779,7 @@ docker run --rm -p 8080:8080 -e APP_ENV=prod -e OBSERVABILITY_DOMAIN=iam -e OTEL
   platform-fastapicommon-example:local
 ```
 
-Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.13` + `python:3.15-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.15-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
+Two-stage `Dockerfile`: digest-pinned `ghcr.io/astral-sh/uv:0.13.14` + `python:3.15-slim` builder installing exactly the locked, hash-checked requirements and the wheel; digest-pinned `python:3.15-slim` runtime without pip, ensurepip, IDLE, Tk or pydoc data, running as numeric `USER 10001:10001`, `EXPOSE 8080`, a Python `HEALTHCHECK` on `/health`, reproducible layers (`SOURCE_DATE_EPOCH`). Re-pin with `make pin-base-images`.
 
 ### Health
 
@@ -836,7 +836,7 @@ No production Python service depends on the library yet in this workspace. The o
 | Messaging, outbox, schema registry | `platform-eventcommon`, `platform-schemagov` |
 | Rate limiting, circuit breaking, retries | API gateway / service mesh |
 | Request body models and business validation | Your service (FastAPI / pydantic) |
-| gRPC auth / role interceptors, gRPC request timeouts | Not implemented — handlers check identity; clients set deadlines (LLD OQ-12) |
+| Context-deadline semantics for the gRPC timeout | grpc-python has no per-call context to cap; the interceptor aborts instead (LLD OQ-21) |
 | Collector, Tempo, Prometheus, Loki, Grafana in production | Platform observability infrastructure |
 | Metric governance decisions | platform-gincommon + observability governance |
 

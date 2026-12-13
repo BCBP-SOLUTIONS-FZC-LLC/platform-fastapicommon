@@ -1,5 +1,8 @@
+from opentelemetry.trace import SpanKind
+
 from fastapicommon.telemetry.tracing import (
     UNKNOWN_SERVICE_NAME,
+    SpanRef,
     TracingConfig,
     active_tracing_config,
     ensure_tracing,
@@ -13,12 +16,17 @@ from fastapicommon.telemetry.tracing import (
     new_tracer,
     noop_tracer,
     record_span_error,
+    set_span_attribute,
     setup_tracing,
     shutdown_tracing,
+    span_ref_from_context,
     span_trace_id,
+    start_span,
 )
 
 __all__ = [
+    "SpanKind",
+    "SpanRef",
     "UNKNOWN_SERVICE_NAME",
     "TracingConfig",
     "active_tracing_config",
@@ -32,8 +40,11 @@ __all__ = [
     "new_tracer",
     "noop_tracer",
     "record_span_error",
+    "set_span_attribute",
     "setup_tracing",
     "flush_tracing",
     "shutdown_tracing",
+    "span_ref_from_context",
     "span_trace_id",
+    "start_span",
 ]
