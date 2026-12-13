@@ -363,11 +363,11 @@ sequenceDiagram
     CCI -->>- Client: response
 ```
 
-**Bounded method names.** `grpc_method_label` maps the full method to `unknown` unless it matches `/[A-Za-z0-9_.]+/[A-Za-z0-9_]+` and is at most 256 bytes. It is pattern-only: there is no known-method allow-list (gincommon `RegisterKnownMethods`, LLD OQ-10).
+**Bounded method names.** `grpc_method_label` maps the full method to `unknown` unless it matches `/[A-Za-z0-9_.]+/[A-Za-z0-9_]+` and is at most 256 bytes. `register_known_methods(*services)` (gincommon `RegisterKnownMethods`) switches the process to a process-wide, additive allow-list of the served methods (descriptors or full names; register every server's services, after all are known); any other method is `unknown` (span `rpc.method="_OTHER"`).
 
 **Status classification.** `_platform_grpc_code` reports the code the client receives, in Go's spelling: an explicit status (`abort`, `set_code`) as-is; an exception without one is unclassified (`INTERNAL`, counted in `platform_grpc_panics_total` and `platform_unclassified_errors_total{transport="grpc"}`); a `grpc.aio` handler cancelled by its deadline or by the client is `DeadlineExceeded` / `Canceled`, never `OK`. Spans carry `rpc.response.status_code` (canonical names) and `rpc.grpc.status_code`; Error status for any non-OK code.
 
-**Not provided on gRPC** (LLD OQ-11/OQ-12): authentication / authorization interceptors (handlers check `get_request_context().user`), and context, spans or metrics for streaming RPCs (they get exception sanitizing only; bind context with `request_context_scope`).
+**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message sizes are not recorded and streams have no timeout (LLD OQ-11 resolved).
 
 ---
 
@@ -447,14 +447,14 @@ sequenceDiagram
     alt check fails
         RBAC ->> Log: warn authz: access denied<br/>tenant_id · user_id · roles · action · resource (route template)
         RBAC -->> FA: raise ForbiddenException
-        FA -->> H: 403 forbidden problem (detail names the missing role(s) — LLD OQ-8)
+        FA -->> H: 403 forbidden problem (fixed detail, names no role — LLD OQ-8)
     else check passes
         RBAC -->>- FA: None
         FA ->> H: handler runs
     end
 ```
 
-There is no pluggable `Authorizer` (gincommon's `RequirePermission`): tenant-scoped or resource-level policy belongs in the service, which raises `ForbiddenException` (or a `PlatformException` with its own type). The 403 detail names the missing role(s) (`Requires role 'admin'`), where gincommon uses a fixed sentence (LLD OQ-8).
+The policy stays in the service: implement `Authorizer` (`authorize(context, action, resource)`, sync or async; raise `AccessDenied` to deny) and use `Depends(RequirePermission(action, resource, authorizer))` (gincommon's `RequirePermission`). A denial is the 403 below plus the `authz: access denied` entry; any other authorizer failure is a 500 without detail, logged by type only. The 403 detail is gincommon's fixed sentence (`The identity is not allowed to perform this operation.`) and never names a role (LLD OQ-8 resolved).
 
 ---
 
@@ -656,7 +656,7 @@ flowchart TD
 
 ## Metrics initialisation and process identity
 
-Metrics initialisation validates the identity before it registers anything and publishes all collectors at once. **The first successful initialisation in the process wins**; a later one with a different identity is validated and then ignored — gincommon raises `ErrIdentityMismatch` instead (LLD OQ-9).
+Metrics initialisation validates the identity before it registers anything and publishes all collectors at once. **The first successful initialisation in the process establishes the identity**; a later one with the same identity is a no-op (a real build version upgrades an established `unknown`), and a different one raises `MetricsIdentityMismatchError` naming the field, as gincommon's `ErrIdentityMismatch` (LLD OQ-9 resolved).
 
 > Source: [`docs/architecture/mermaid/metrics-flow.mmd`](docs/architecture/mermaid/metrics-flow.mmd)
 
@@ -668,7 +668,7 @@ flowchart TD
         A2 -- invalid --> AX(["ValueError at startup — nothing published"])
         A2 --> L["_lock"]
         L --> I{"already initialised?"}
-        I -- yes --> W(["return — first identity wins (a different one is silently ignored, LLD OQ-9)"])
+        I -- yes --> W(["return — same identity: no-op; a different one raises MetricsIdentityMismatchError (LLD OQ-9)"])
         I -- no --> PM["PlatformMetrics: every platform_* collector built from its registry entry<br/>const labels domain · service · environment<br/>platform_build_info{version} = 1 · unclassified_errors{http, grpc} = 0"]
     end
 
@@ -916,7 +916,7 @@ There is no background thread of the library's own beyond OpenTelemetry's batch 
 | OTel exporter | cannot be created | none; valid trace ids, nothing exported | `otel_exporter_init_failed` |
 | Prometheus | not scraping | none | — |
 | A collector | fails during a scrape | none; the rest of the scrape intact | `metrics handler error` |
-| Readiness check | returns false / raises | `/ready` 503 / unclassified 500 (LLD OQ-18) | — / `unclassified error` |
+| Readiness check | returns false / raises | `/ready` 503 `not_ready` in both cases (LLD OQ-18) | — / `readiness_check_failed` (type only) |
 | Role check | fails | that route 403 | `authz: access denied` |
 | Unbound context | `get_request_context()` outside a request | `LookupError` | use `get_request_context_or_none()` / the `get_*` accessors |
 | API gateway | bypassed | anonymous routes served; with forged identity the library cannot tell | out of scope — enforce at the network layer |
@@ -943,7 +943,7 @@ There is no background thread of the library's own beyond OpenTelemetry's batch 
 | Startup / shutdown hooks of the service still run | the router's normalised lifespan is wrapped, not replaced |
 | One tracer provider per process; captured tracers follow swaps | delegating global provider |
 | A service-installed `TracerProvider` is never replaced | `ensure_tracing`, `init_tracing`, `flush_tracing` |
-| One metrics identity per process | `init_metrics`: first successful init wins (mismatch silent, LLD OQ-9) |
+| One metrics identity per process | `init_metrics`: the first successful init establishes it; a different identity raises `MetricsIdentityMismatchError` (LLD OQ-9) |
 | Logging never raises into the caller | sampling is a handler filter; failing loggers suppressed on the request path |
 | Log values cannot inject lines | `sanitize_log_value` (control chars stripped, 256 bytes at a UTF-8 boundary); `sanitize_fields` redacts sensitive keys |
 | Every HTTP error is an RFC 9457 problem | `problem_response` is the only renderer; `application/problem+json` |
@@ -1085,7 +1085,7 @@ Judgment calls made while aligning with platform-gincommon `v2.0.0` and in the f
 9. **Identity parity on both transports.** Repeated identity is ambiguous and roles are capped exactly as in gincommon, on HTTP and on gRPC metadata; the client IP needs trusted proxies. These closed gaps found while writing the LLD.
 10. **`record_span_error` records the type only.** A deliberate difference from Go's `span.RecordError`, consistent with every span the library writes.
 11. **The example image budget is 170 MB.** gincommon's 150 MB budgets a Go binary; reaching it here would mean deleting the bytecode (slower non-root startup).
-12. **First-identity-wins metrics init kept (for now).** gincommon fails on a mismatch; making it fatal here is tracked (LLD OQ-9).
+12. **A metrics identity mismatch is fatal**, as in gincommon (`MetricsIdentityMismatchError`; LLD OQ-9 resolved). Services that build several apps with different identities in one process (tests) must use `init_metrics(..., registry=...)`.
 
 ---
 

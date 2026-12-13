@@ -1,3 +1,9 @@
+from fastapicommon.grpc.authz import (
+    AsyncRequireAuthServerInterceptor,
+    AsyncRequirePermissionServerInterceptor,
+    RequireAuthServerInterceptor,
+    RequirePermissionServerInterceptor,
+)
 from fastapicommon.grpc.client import (
     ClientIdentityInterceptor,
     ClientPropagationInterceptor,
@@ -9,11 +15,15 @@ from fastapicommon.grpc.timeout import AsyncTimeoutServerInterceptor, TimeoutSer
 
 __all__ = [
     "AsyncContextServerInterceptor",
+    "AsyncRequireAuthServerInterceptor",
+    "AsyncRequirePermissionServerInterceptor",
     "AsyncTimeoutServerInterceptor",
     "ClientIdentityInterceptor",
     "ClientPropagationInterceptor",
     "ContextClientInterceptor",
     "ContextServerInterceptor",
+    "RequireAuthServerInterceptor",
+    "RequirePermissionServerInterceptor",
     "TimeoutServerInterceptor",
     "register_health",
     "register_known_methods",

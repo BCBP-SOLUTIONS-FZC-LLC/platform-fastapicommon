@@ -1,0 +1,237 @@
+"""Streaming RPCs are observed like unary ones: span, bound RequestContext, metrics, the
+``grpc_request`` log and sanitizing (OQ-11; they used to get sanitizing only)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Iterator
+from concurrent import futures
+from typing import Any
+
+import grpc
+import pytest
+from prometheus_client import CollectorRegistry
+
+from fastapicommon.context import get_request_context_or_none
+from fastapicommon.grpc import AsyncContextServerInterceptor, ContextServerInterceptor
+from fastapicommon.grpc.authz import _auth_denial
+from fastapicommon.logging import configure_logging
+from fastapicommon.metrics import MetricsOptions, init_metrics
+
+SECRET = "pq: password authentication failed for user admin"
+IDENTITY = (("x-request-id", "req-s"), ("x-user-id", "u1"), ("x-tenant-id", "t1"))
+CONST = {"domain": "iam", "environment": "prod", "service": "orders-api"}
+
+
+def _ident(b: bytes) -> bytes:
+    return b
+
+
+def _who() -> bytes:
+    context = get_request_context_or_none()
+    return (context.user_id or "-").encode() if context else b"unbound"
+
+
+def _server_stream(request: bytes, context: Any) -> Iterator[bytes]:
+    yield _who()
+    yield b"two"
+
+
+def _client_stream(requests: Iterator[bytes], context: Any) -> bytes:
+    return _who() + b":" + b"".join(requests)
+
+
+def _fails_mid_stream(request: bytes, context: Any) -> Iterator[bytes]:
+    yield b"one"
+    raise RuntimeError(SECRET)
+
+
+def _forever(request: bytes, context: Any) -> Iterator[bytes]:
+    while context.is_active():
+        yield b"tick"
+        time.sleep(0.01)
+
+
+def _count(registry: CollectorRegistry, method: str, code: str) -> float | None:
+    return registry.get_sample_value(
+        "platform_grpc_server_handled_total",
+        {
+            **CONST,
+            "grpc_method": method,
+            "grpc_code": code,
+            "status_class": _klass(code),
+            "error_class": "success" if code == "OK" else _eclass(code),
+        },
+    )
+
+
+def _klass(code: str) -> str:
+    return {"OK": "2xx", "Canceled": "4xx", "Unknown": "5xx"}.get(code, "5xx")
+
+
+def _eclass(code: str) -> str:
+    return {"Canceled": "client_error"}.get(code, "server_error")
+
+
+@pytest.fixture
+def served() -> Iterator[tuple[grpc.Channel, CollectorRegistry]]:
+    configure_logging("INFO")
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+    handlers = {
+        "ServerStream": grpc.unary_stream_rpc_method_handler(_server_stream, _ident, _ident),
+        "ClientStream": grpc.stream_unary_rpc_method_handler(_client_stream, _ident, _ident),
+        "Fails": grpc.unary_stream_rpc_method_handler(_fails_mid_stream, _ident, _ident),
+        "Forever": grpc.unary_stream_rpc_method_handler(_forever, _ident, _ident),
+    }
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=4), interceptors=[ContextServerInterceptor()]
+    )
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.S", handlers),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    channel = grpc.insecure_channel(f"127.0.0.1:{port}")
+    yield channel, registry
+    channel.close()
+    server.stop(None)
+
+
+def test_server_and_client_streams_see_the_context_and_are_counted(
+    served: tuple[grpc.Channel, CollectorRegistry], caplog: pytest.LogCaptureFixture
+) -> None:
+    channel, registry = served
+    caplog.set_level(logging.INFO)
+    stream = channel.unary_stream("/t.S/ServerStream", _ident, _ident)(b"x", metadata=IDENTITY)
+    assert list(stream) == [b"u1", b"two"]
+    reply = channel.stream_unary("/t.S/ClientStream", _ident, _ident)(
+        iter([b"a", b"b"]), metadata=IDENTITY
+    )
+    assert reply == b"u1:ab"
+    assert _count(registry, "/t.S/ServerStream", "OK") == 1
+    assert _count(registry, "/t.S/ClientStream", "OK") == 1
+    logged = [r for r in caplog.records if "grpc_request" in r.getMessage()]
+    assert len(logged) == 2  # once per stream, at its end
+
+
+def test_a_mid_stream_exception_is_internal_counted_and_never_leaks(
+    served: tuple[grpc.Channel, CollectorRegistry], caplog: pytest.LogCaptureFixture
+) -> None:
+    channel, registry = served
+    caplog.set_level(logging.INFO)
+    with pytest.raises(grpc.RpcError) as info:
+        list(channel.unary_stream("/t.S/Fails", _ident, _ident)(b"x", metadata=IDENTITY))
+    assert info.value.code() is grpc.StatusCode.INTERNAL
+    assert info.value.details() == "internal server error"
+    err = caplog.text
+    assert SECRET not in err and "grpc_request" in err
+    assert registry.get_sample_value(
+        "platform_grpc_panics_total", {**CONST, "grpc_method": "/t.S/Fails"}
+    )
+
+
+def test_a_client_cancel_mid_stream_is_recorded_as_canceled(
+    served: tuple[grpc.Channel, CollectorRegistry],
+) -> None:
+    channel, registry = served
+    call = channel.unary_stream("/t.S/Forever", _ident, _ident)(b"x", metadata=IDENTITY)
+    assert next(call) == b"tick"
+    call.cancel()
+    deadline = time.monotonic() + 3
+    while _count(registry, "/t.S/Forever", "Canceled") is None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert _count(registry, "/t.S/Forever", "Canceled") == 1
+
+
+# ---------------------------------------------------------------------------------- grpc.aio
+
+
+async def _a_stream(request: bytes, context: Any) -> AsyncIterator[bytes]:
+    yield _who()
+
+
+async def _a_client_stream(requests: AsyncIterator[bytes], context: Any) -> bytes:
+    return _who() + b":" + b"".join([m async for m in requests])
+
+
+async def _a_forever(request: bytes, context: Any) -> AsyncIterator[bytes]:
+    while True:
+        yield b"tick"
+        await asyncio.sleep(0.01)
+
+
+async def _requests(*items: bytes) -> AsyncIterator[bytes]:
+    for item in items:
+        yield item
+
+
+async def test_aio_streams_are_observed_and_a_cancel_is_recorded() -> None:
+    configure_logging("INFO")
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+    handlers = {
+        "Stream": grpc.unary_stream_rpc_method_handler(_a_stream, _ident, _ident),
+        "ClientStream": grpc.stream_unary_rpc_method_handler(_a_client_stream, _ident, _ident),
+        "Forever": grpc.unary_stream_rpc_method_handler(_a_forever, _ident, _ident),
+    }
+    server = grpc.aio.server(interceptors=[AsyncContextServerInterceptor()])
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.S", handlers),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+            call = channel.unary_stream("/t.S/Stream", _ident, _ident)(b"x", metadata=IDENTITY)
+            assert [m async for m in call] == [b"u1"]
+            reply = await channel.stream_unary("/t.S/ClientStream", _ident, _ident)(
+                _requests(b"a", b"b"), metadata=IDENTITY
+            )
+            assert reply == b"u1:ab"
+            forever = channel.unary_stream("/t.S/Forever", _ident, _ident)(b"x", metadata=IDENTITY)
+            assert await forever.read() == b"tick"
+            forever.cancel()
+            for _ in range(150):
+                if _count(registry, "/t.S/Forever", "Canceled") is not None:
+                    break
+                await asyncio.sleep(0.02)
+    finally:
+        await server.stop(None)
+    assert _count(registry, "/t.S/Stream", "OK") == 1
+    assert _count(registry, "/t.S/ClientStream", "OK") == 1
+    assert _count(registry, "/t.S/Forever", "Canceled") == 1
+
+
+def test_binary_metadata_is_ignored_by_the_auth_check() -> None:
+    class Context:
+        def invocation_metadata(self) -> Any:
+            return (("x-user-id", "u1"), ("x-tenant-id", "t1"), ("trace-bin", b"\x00\x01"))
+
+    assert _auth_denial(Context(), False) is None
+
+
+def test_a_closed_response_generator_is_recorded_as_canceled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """grpc closes the response generator of a stream it abandons (GeneratorExit)."""
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+
+    class Context:
+        def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+            return IDENTITY
+
+        def time_remaining(self) -> None:
+            return None
+
+        def code(self) -> None:
+            return None
+
+        def is_active(self) -> bool:
+            return True
+
+    handler = grpc.unary_stream_rpc_method_handler(_forever, _ident, _ident)
+    wrapped = ContextServerInterceptor()._wrap(handler, "/t.S/Forever")
+    stream = wrapped.unary_stream(b"x", Context())
+    assert next(stream) == b"tick"
+    stream.close()
+    assert _count(registry, "/t.S/Forever", "Canceled") == 1

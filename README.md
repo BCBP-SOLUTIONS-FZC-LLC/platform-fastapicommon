@@ -347,7 +347,7 @@ An **asyncio** server uses `AsyncContextServerInterceptor` — the same behaviou
 server = grpc.aio.server(interceptors=[AsyncContextServerInterceptor(PlatformSettings())])
 ```
 
-What the interceptors do on every RPC: a server span named after the bounded method (continuing `traceparent`, with baggage), a `RequestContext` validated exactly like HTTP, `platform_grpc_*` metrics, a `grpc_request` log, and exception sanitizing — a status the handler chose (`context.abort`, `set_code`) is kept; any other exception becomes `INTERNAL "internal server error"` and an `unclassified error` entry (types and frames, never the message), where grpcio alone would send `UNKNOWN "Exception calling application: <message>"`. On `grpc.aio`, a deadline or client cancel is recorded as `DeadlineExceeded` / `Canceled`. **Not provided on gRPC:** auth / role interceptors, request timeouts (clients set deadlines), and context / spans / metrics for streaming RPCs (they get sanitizing only; bind context with `request_context_scope`). `examples/grpc_service/server.py` is a runnable variant.
+What the interceptors do on every RPC: a server span named after the bounded method (continuing `traceparent`, with baggage), a `RequestContext` validated exactly like HTTP, `platform_grpc_*` metrics, a `grpc_request` log, and exception sanitizing — a status the handler chose (`context.abort`, `set_code`) is kept; any other exception becomes `INTERNAL "internal server error"` and an `unclassified error` entry (types and frames, never the message), where grpcio alone would send `UNKNOWN "Exception calling application: <message>"`. On `grpc.aio`, a deadline or client cancel is recorded as `DeadlineExceeded` / `Canceled`. Streaming RPCs get the same span, context, metrics and log (written when the stream ends; a client cancel is `Canceled`). Also provided: `RequireAuthServerInterceptor` (exactly one valid `x-user-id` and `x-tenant-id`, `UNAUTHENTICATED` otherwise) and `RequirePermissionServerInterceptor(action, resource, authorizer)` (`PERMISSION_DENIED` / `INTERNAL` / `FAILED_PRECONDITION` without a bound context), each with a `grpc.aio` twin and both inside `Context(Async)ServerInterceptor`; `TimeoutServerInterceptor(seconds)` for unary RPCs (`DEADLINE_EXCEEDED`, cooperative); `register_health(server)` (`grpc.health.v1`, exempt from auth) and `register_known_methods(*services)` (bounds `grpc_method` to the methods served); client side `ClientPropagationInterceptor` (trace + ids, no identity), `ClientIdentityInterceptor` (identity, trusted channels only) and `ContextClientInterceptor` (both), all four call arities. **Not provided:** streaming-RPC timeouts and per-message sizes. `examples/grpc_service/server.py` is a runnable variant.
 
 ### 4. Authorization
 
@@ -365,11 +365,11 @@ The role dependencies check the **validated** roles (empty when the identity was
 
 | Destination | HTTP | gRPC | Sends |
 |---|---|---|---|
-| Trusted internal platform service | `create_platform_http_client()` | `grpc.intercept_channel(channel, ContextClientInterceptor())` + `instrument_grpc_client()` | HTTP: `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` · gRPC: the ids and identity (no roles); `traceparent` via `instrument_grpc_client()` |
+| Trusted internal platform service | `create_platform_http_client()` | `grpc.intercept_channel(channel, ContextClientInterceptor())` (traceparent included) | HTTP: `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` · gRPC: the ids and identity (no roles); `traceparent` via `instrument_grpc_client()` |
 | Third parties (outside the trust boundary) | a plain `httpx` client + `inject_trace_context(headers)` if you want the trace | plain channel | only what you add |
 | No request (jobs, consumers) | `inject_trace_context(headers)` | — | `traceparent` (+ baggage when enabled) |
 
-`create_platform_http_client()` forwards identity to **any** host it is given (LLD OQ-6) — use it only for internal platform services.
+`create_platform_http_client()` forwards identity to **any** host it is given by default (LLD OQ-6) — use it only for internal platform services, and pass `forward_identity=False` (gincommon `PropagateHeaders`: `traceparent`, `x-request-id`, `x-correlation-id` only, no identity, no baggage) for anything else. On gRPC, `ClientPropagationInterceptor` is the identity-free counterpart.
 
 ```python
 from fastapicommon.propagation import create_platform_http_client
@@ -836,7 +836,7 @@ No production Python service depends on the library yet in this workspace. The o
 | Messaging, outbox, schema registry | `platform-eventcommon`, `platform-schemagov` |
 | Rate limiting, circuit breaking, retries | API gateway / service mesh |
 | Request body models and business validation | Your service (FastAPI / pydantic) |
-| gRPC auth / role interceptors, gRPC request timeouts | Not implemented — handlers check identity; clients set deadlines (LLD OQ-12) |
+| gRPC streaming timeouts, per-message sizes of streams | Not implemented — clients set deadlines |
 | Collector, Tempo, Prometheus, Loki, Grafana in production | Platform observability infrastructure |
 | Metric governance decisions | platform-gincommon + observability governance |
 

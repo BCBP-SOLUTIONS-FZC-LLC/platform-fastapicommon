@@ -17,11 +17,11 @@ The public surface is each subpackage's `__all__` (SemVer over it, [`VERSIONING.
 | Set `OBSERVABILITY_DOMAIN` and `APP_ENV` (`local\|dev\|test\|staging\|prod`) | Required while metrics are on; `production` / `development` are rejected |
 | Set `TRUSTED_PROXIES` behind a proxy / load balancer | Otherwise the recorded client IP is the proxy's |
 | The gateway **replaces** identity headers | Appended ones are ambiguous → unauthenticated |
-| `create_platform_http_client()` only for internal services | It forwards identity to any host (OQ-6) |
+| `create_platform_http_client()` only for internal services, `forward_identity=False` elsewhere | It forwards identity to any host by default (OQ-6) |
 | No message-bearing text in `ForbiddenException` / problem `detail` | `detail` is client-visible; 5xx detail is dropped anyway |
 | Branch on a problem's `status` / `type` / `errorCode`, never on text | Titles and details are not contract |
 | Tier 3 metrics are `<domain>_<service>_*`, counters `_total`, histograms `_seconds` | Validated at construction |
-| gRPC handlers check identity themselves; streaming handlers bind context with `request_context_scope` | No gRPC auth interceptor; streaming RPCs get sanitizing only |
+| gRPC: install `RequireAuthServerInterceptor` / `RequirePermissionServerInterceptor` inside the context interceptor; streams are observed like unary RPCs | Without them handlers check identity themselves; streaming timeouts and stream message sizes are not provided |
 
 ## 3. Public API by Subpackage
 
@@ -31,14 +31,14 @@ The public surface is each subpackage's `__all__` (SemVer over it, [`VERSIONING.
 | `config` | `PlatformSettings` |
 | `context` | `CurrentUser`, `RequestContext`, `get_request_context`, `get_request_context_or_none`, `get_request_id`, `get_correlation_id`, `get_tenant_id`, `get_user_id`, `get_roles`, `get_trace_id`, `get_client_ip`, `bind_request_context`, `reset_request_context`, `request_context_scope` |
 | `auth` | header constants (`USER_ID_HEADER`, `TENANT_ID_HEADER`, `TENANT_ROLES_HEADER`, `TENANT_ROLES_SEPARATOR`, `REQUEST_ID_HEADER`, `CORRELATION_ID_HEADER`, `TRACEPARENT_HEADER`), `MAX_HEADER_VALUE_LEN`, `MAX_ROLE_LEN`, `MAX_REQUEST_ID_LEN`, `CurrentUser`, `get_current_user`, `require_authenticated_user`, `normalize_header_value`, `normalize_request_id`, `parse_roles` |
-| `rbac` | `RequireRole`, `RequireAnyRole`, `RequireAllRoles` |
+| `rbac` | `RequireRole`, `RequireAnyRole`, `RequireAllRoles`, `RequirePermission(action, resource, authorizer)`, `Authorizer` (protocol), `AccessDenied` |
 | `exceptions` | `PlatformException` (= `BusinessException`), `ValidationException`, `UnauthorizedException`, `ForbiddenException`, `NotFoundException` (alias of `ResourceNotFoundException`), `ConflictException`, `BusinessRuleViolationException`, `RateLimitException`, `UnsupportedOperationException`, `ServiceUnavailableException`, `UnhandledErrorMiddleware`, `register_exception_handlers`, `problem_response`, `ProblemSettings` |
 | `problem` | `Problem`, `FieldError`, `ProblemType`, `problem_type(domain, name, title, status, code)`, the 15 `TYPE_*`, `PLATFORM_TYPES`, `type_for_status`, `type_uri`, `build_problem`, `resolve_trace_id`, `trace_id_from_traceparent`, `sanitized_request_id`, `new_trace_id`, `problem_from_response`, `parse_problem`, `is_problem_content_type`, `utc_timestamp`, constants (`PROBLEM_MEDIA_TYPE`, `DEFAULT_PROBLEM_TYPE_BASE`, `CODE_REQUEST_TIMEOUT`, `CODE_ROUTE_NOT_FOUND`, …) |
-| `grpc` (extra) | `ContextServerInterceptor(settings=None)`, `AsyncContextServerInterceptor(settings=None)`, `ContextClientInterceptor()` |
+| `grpc` (extra) | `ContextServerInterceptor(settings=None)`, `AsyncContextServerInterceptor(settings=None)`, `RequireAuthServerInterceptor()`, `RequirePermissionServerInterceptor(action, resource, authorizer)` (+ `Async…` twins), `TimeoutServerInterceptor(seconds)` / `AsyncTimeoutServerInterceptor`, `register_health(server)`, `register_known_methods(*services)`, `ClientPropagationInterceptor()`, `ClientIdentityInterceptor()`, `ContextClientInterceptor()` (both) |
 | `telemetry` | `TracingConfig`, `ensure_tracing`, `init_tracing`, `init_tracing_from_env`, `setup_tracing`, `flush_tracing`, `shutdown_tracing`, `active_tracing_config`, `new_tracer`, `noop_tracer`, `span_trace_id`, `record_span_error`, `start_span`, `SpanRef`, `span_ref_from_context`, `set_span_attribute`, `SpanKind`, `inject_trace_context`, `extract_trace_context`, `instrument_grpc_client`, `instrument_grpc_server`, `UNKNOWN_SERVICE_NAME` |
 | `logging` | `configure_logging(level=None, environment=None)`, `get_logger(name)` |
-| `propagation` | `create_platform_http_client(**httpx_kwargs)` |
-| `metrics` | `init_metrics`, `init_metrics_from_settings`, `resolve_metrics_options`, `MetricsOptions`, `MetricsIdentity`, `metrics_identity`, `identity_labels`, `metrics_registry`, `platform_metrics`, `platform_metrics_enabled`, `PlatformMetrics`, `PrometheusMiddleware`, `PushConfig`, `push_metrics`, `metrics_router`, `new_counter` / `new_gauge` / `new_histogram`, `new_shared_counter` / `new_shared_gauge` / `new_shared_histogram`, `register_labeled`, `ObservabilityRegistry`, `default_registry`, `http_method_label`, `MetricsNotInitializedError`; module `fastapicommon.metrics.compliance` (`validate`, `validate_text`, `Report`) |
+| `propagation` | `create_platform_http_client(forward_identity=True, **httpx_kwargs)` |
+| `metrics` | `init_metrics`, `init_metrics_from_settings`, `resolve_metrics_options`, `MetricsOptions`, `MetricsIdentity`, `MetricsIdentityMismatchError`, `metrics_identity`, `identity_labels`, `metrics_registry`, `platform_metrics`, `platform_metrics_enabled`, `PlatformMetrics`, `PrometheusMiddleware`, `PushConfig`, `push_metrics`, `metrics_router`, `new_counter` / `new_gauge` / `new_histogram`, `new_shared_counter` / `new_shared_gauge` / `new_shared_histogram`, `register_labeled`, `ObservabilityRegistry`, `default_registry`, `http_method_label`, `MetricsNotInitializedError`; module `fastapicommon.metrics.compliance` (`validate`, `validate_text`, `Report`) |
 | `health` | `health_router`, `create_health_router(readiness_checks=...)`, `ReadinessCheck` |
 | `middleware` | `ContextMiddleware(app, trusted_proxies=None)`, `TracingMiddleware`, `LoggingMiddleware`, `TimeoutMiddleware(app, timeout_seconds)` |
 

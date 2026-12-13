@@ -460,7 +460,7 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 |---|---|---|
 | R-1 | `ContextServerInterceptor(settings=None)` | threaded server: span, context, metrics, `grpc_request` for unary-unary; exception sanitizing for every arity; `settings` initialises metrics |
 | R-2 | `AsyncContextServerInterceptor(settings=None)` | `grpc.aio`: same for `async def` handlers; sync handlers wrapped as R-1 (they run in the migration thread pool) |
-| R-3 | `ContextClientInterceptor()` | outbound unary metadata: `x-user-id`, `x-tenant-id`, `x-request-id`, `x-correlation-id` (appended; no roles, no `traceparent` — OQ-7) |
+| R-3 | `ContextClientInterceptor()` | outbound metadata on all four arities, **set** not appended: `traceparent`, `x-request-id` (kept if set), `x-correlation-id`, and `x-user-id`, `x-tenant-id`, `x-tenant-roles` (removed when there are none); `ClientPropagationInterceptor` sends the first group only, `ClientIdentityInterceptor` the second (OQ-7 resolved) |
 | H-1 | `create_platform_http_client(**kwargs) -> httpx.AsyncClient` | stamps identity, roles, ids and `traceparent` on every request, redirects and retries included (OQ-6) |
 | H-2 | `create_health_router(readiness_checks=None)` · `health_router` · `ReadinessCheck` | `/health`, `/live` → 200; `/ready` → 200 or 503 `{"status": "not_ready"}` |
 
@@ -519,7 +519,7 @@ Unary-unary (`_UnaryRpc`, shared by R-1 and R-2):
 5. `asyncio.CancelledError` (aio deadline / client cancel): recorded as `DeadlineExceeded` (no time remaining) or `Canceled`.
 6. `finish()`: metrics, `grpc_request`, context reset, span status and end — each step guarded so a failing one cannot leave context bound or the span open.
 
-Streaming arities: exception sanitizing only (no context, span or metrics, OQ-11).
+Streaming arities: observed like unary: span, context bound for the whole stream, metrics, one `grpc_request` log when the stream ends (a client cancel is `Canceled`); no per-message sizes, no timeout (OQ-11 resolved).
 
 ### 5.5 Status mapping summary
 
@@ -528,10 +528,10 @@ Streaming arities: exception sanitizing only (no context, span or metrics, OQ-11
 | Unclassified exception (no response yet) | 500 · `platform/internal-error` · `INTERNAL_ERROR` (no detail) | `Internal "internal server error"` |
 | Unclassified exception after the response started | connection dropped; recorded as aborted with the sent status | — |
 | Request cancelled (shutdown, disconnect) | recorded 499 (`client_error`) or the sent status; aborted; never a panic | `Canceled` / `DeadlineExceeded` (aio) |
-| `require_authenticated_user`, no valid `x-user-id` | 401 · `platform/unauthorized` · `UNAUTHORIZED`, detail `Missing or invalid authentication headers.` | — (no gRPC auth interceptor, OQ-12) |
+| `require_authenticated_user`, no valid `x-user-id` | 401 · `platform/unauthorized` · `UNAUTHORIZED`, detail `Missing or invalid authentication headers.` | `RequireAuthServerInterceptor`: `UNAUTHENTICATED` `missing` / `ambiguous` / `blank` / `invalid` `<key>` (OQ-12 resolved) |
 | `require_authenticated_user`, repeated `x-user-id` / `x-tenant-id` | 401 · `UNAUTHORIZED`, `Ambiguous x-user-id header.` / `Ambiguous x-tenant-id header.` | identity absent (`identity_rejection` set) |
 | `require_authenticated_user`, roles over 4096 bytes / 64 roles | 401 · `UNAUTHORIZED`, `Invalid tenant roles.` | identity absent |
-| Role dependency denies | 403 · `platform/forbidden` · `FORBIDDEN`, detail `Requires role '<r>'` / `Requires any of roles [...]` / `Missing required roles [...]` (OQ-8) | — |
+| Role dependency denies | 403 · `platform/forbidden` · `FORBIDDEN`, detail `The identity is not allowed to perform this operation.` (names no role, OQ-8 resolved) | `RequirePermissionServerInterceptor`: `PERMISSION_DENIED` `forbidden` |
 | `PlatformException(problem_type=T)` | `T.status` · `T` · `code` or `T.code` | — |
 | `RequestValidationError` | 400 · `platform/validation-failed` · `VALIDATION_FAILED` + `validationErrors` | — |
 | `HTTPException(404)` with no matched route | 404 · `platform/not-found` · `ROUTE_NOT_FOUND`, `No route matches the request path.` | — |
@@ -580,7 +580,7 @@ init_metrics(identity, registry=None):
 
 | ID | Invariant |
 |---|---|
-| MET-1 | One identity per process for HTTP and gRPC: the first successful initialisation wins. A later one with a **different** identity is validated but silently ignored (gincommon raises `ErrIdentityMismatch`, OQ-9) |
+| MET-1 | One identity per process for HTTP and gRPC: the first successful initialisation establishes it. The same identity later is a no-op (a real build version upgrades an `unknown` one); a **different** identity raises `MetricsIdentityMismatchError` naming the field, as gincommon's `ErrIdentityMismatch` (OQ-9 resolved) |
 | MET-2 | Initialisation validates before it registers: an invalid identity raises and publishes nothing |
 | MET-3 | Before initialisation the middleware and interceptors record nothing (pass-through); `new_*` constructors raise `MetricsNotInitializedError` |
 | MET-4 | prometheus_client's `<family>_created` timestamp samples are dropped for counters, histograms and summaries only (Go emits none); a metric merely *named* `..._created` is kept |
@@ -627,7 +627,7 @@ _DelegatingTracer.start_span / start_as_current_span
 
 ### 6.4 gRPC method label
 
-`grpc_method_label(full)` returns `full` only if it matches `/[A-Za-z0-9_.]+/[A-Za-z0-9_]+` and is at most 256 bytes; otherwise `unknown`. Pattern-only: there is no known-method allow-list (gincommon `RegisterKnownMethods`, OQ-10), so a well-formed but unregistered method name is a distinct label value (bounded by the registry's `max_values` at validation, not at runtime).
+`grpc_method_label(full)` returns `full` only if it matches `/[A-Za-z0-9_.]+/[A-Za-z0-9_]+` and is at most 256 bytes; otherwise `unknown`. After `register_known_methods(*services)` (gincommon `RegisterKnownMethods`; OQ-10 resolved) only the registered methods keep their label (process-wide, additive); without it a well-formed but unregistered name is a distinct label value (bounded by the registry's `max_values` at validation, not at runtime).
 
 ---
 
@@ -861,7 +861,7 @@ Diagram: [`metrics-flow.mmd`](../architecture/mermaid/metrics-flow.mmd)
 | Sequence (one process) | Result |
 |---|---|
 | `create_platform_app(orders, iam, prod)` then `ContextServerInterceptor(same settings)` | OK; one identity |
-| HTTP `{orders, iam, prod}` then gRPC `{billing-svc, ...}` | **no error**; the gRPC metrics carry `orders` (first wins, MET-1, OQ-9) |
+| HTTP `{orders, iam, prod}` then gRPC `{billing-svc, ...}` | `MetricsIdentityMismatchError` (MET-1, OQ-9) |
 | `{..., domain="hr"}` | `ValueError` (not in the vocabulary) at startup, nothing published |
 | `environment="production"` | `ValueError` (no aliases) |
 
@@ -901,7 +901,7 @@ Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, f
 | Call repeated | Effect |
 |---|---|
 | `create_platform_app` (same identity) | metrics no-op; tracing kept; a new app |
-| `create_platform_app` (different identity) | metrics keep the first identity (OQ-9); tracing kept |
+| `create_platform_app` (different identity) | `MetricsIdentityMismatchError` (OQ-9); nothing registered, tracing untouched |
 | `configure_logging` | handlers replaced; cached loggers follow the new level and stack threshold |
 | `init_tracing` | new generation; captured tracers follow; old provider flushed |
 | `ensure_tracing` | no-op when a configured provider is active |
@@ -914,7 +914,7 @@ Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, f
 | No collector at `localhost:4317` (default endpoint) | exporter retries and drops; requests unaffected; shutdown flush ≤ 5 s off the event loop | `otel_error` / SDK retry warnings |
 | A metric or logger raises on the request path | suppressed; the response is unchanged; context and span still cleaned up | — |
 | Readiness check returns false | `/ready` 503 `{"status": "not_ready"}` | — |
-| Readiness check raises | unclassified 500 on `/ready` (OQ-18) | `unclassified error` |
+| Readiness check raises | `/ready` 503 `not_ready` (OQ-18 resolved) | `readiness_check_failed` (type only) |
 | `LOG_SAMPLING=true` under a hot message | entries dropped by the filter; callers never see an exception | — |
 | Invalid `OTEL_*` value (e.g. ratio `nan`) | default used, one warning on stderr | stderr |
 | Invalid identity at startup | `ValueError` from `create_platform_app` | startup failure |
@@ -949,9 +949,9 @@ Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, f
 | SEC-1 | Identity headers are trusted, not verified. The gateway must authenticate, strip client-supplied identity headers and **replace** them | same as gincommon |
 | SEC-2 | The service must be unreachable around the gateway (mesh mTLS / NetworkPolicy) | same |
 | SEC-3 | Repeated identity is rejected, never first-value-wins | met (OQ-2 resolved): ambiguous → identity absent, 401 on authenticated routes; HTTP and gRPC |
-| SEC-4 | Identity is forwarded downstream only to trusted internal services, via explicit helpers | **not met**: `create_platform_http_client` forwards identity to any host (OQ-6) |
+| SEC-4 | Identity is forwarded downstream only to trusted internal services, via explicit helpers | **partly met**: `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` send no identity; the default still forwards it to any host (OQ-6) |
 | SEC-5 | Unverified identity never appears in verified log fields | met (`claimed_*` on HTTP; gRPC logs verified identity only) |
-| SEC-6 | gRPC health exemption by exact match | n/a: no gRPC auth interceptor (OQ-12) |
+| SEC-6 | gRPC health exemption by exact match | met: `RequireAuth` / `RequirePermission` server interceptors skip `Check` / `Watch` / `List` exactly (OQ-12 resolved) |
 | SEC-7 | Error responses never leak internals: no 5xx detail, no echoed rejected values, `instance` without query, `tenantId` only verified and never on a 401, a client `x-request-id` reflected as `traceId` only when it matches `[A-Za-z0-9._:-]{1,128}` | met; the RBAC 403 detail names the missing role(s) (OQ-8) |
 | SEC-8 | No exception message reaches a client, log or span (HTTP and gRPC) | met (OBS-8) |
 | SEC-9 | Every route is anonymous unless it declares an auth or role dependency | by design (OQ-5) |
@@ -1190,19 +1190,19 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 | OQ-3 | **No caps on `x-tenant-roles`.** gincommon caps the header at 4096 bytes and 64 roles (401 `Invalid tenant roles.`); here 500 roles in 2.4 KB were all kept | Library maintainers | **Resolved** 2026-10-16 — `parse_roles_strict` with gincommon's caps; repeated headers joined; over the caps the identity is absent (401 `Invalid tenant roles.`) |
 | OQ-4 | **`client_ip` trusts `X-Forwarded-For` / `X-Real-IP` from any client** (no trusted-proxy list, unlike Gin's `SetTrustedProxies`) | Library maintainers | **Resolved** 2026-10-16 — `trusted_proxies` / `TRUSTED_PROXIES` with Gin's algorithm; default: the socket peer (a behaviour change for services behind a proxy: set it) |
 | OQ-5 | **No protected stack.** gincommon's `ProtectedMiddlewares` rejects anonymous requests; here authentication is opt-in per route (`Depends(require_authenticated_user)`), and a route without it is anonymous (SECURITY.md). `require_authenticated_user` checks the user only; gincommon's `RequireAuth` also requires `x-tenant-id` | Platform team | Accepted (documented) |
-| OQ-6 | **Outbound HTTP always forwards identity**, to any host. gincommon split `PropagateHeaders` (trace + request id) from opt-in `PropagateIdentityHeaders` (SEC-4) | Library maintainers | Open |
-| OQ-7 | **gRPC client interceptor**: appends (not sets) metadata, so a caller's value is duplicated; forwards no roles; injects no `traceparent` (needs `instrument_grpc_client()`); unary-unary only | Library maintainers | Open |
-| OQ-8 | **RBAC 403 detail names the missing role(s)** (`Requires role 'admin'`); gincommon uses the fixed sentence `The identity is not allowed to perform this operation.` | Library maintainers | Open |
-| OQ-9 | **Metrics identity mismatch is silent.** A second initialisation with a different identity is ignored (first wins); gincommon raises `ErrIdentityMismatch`, and upgrades an `unknown` build version to a later real one | Library maintainers | Open |
-| OQ-10 | **No gRPC known-method allow-list** (gincommon `RegisterKnownMethods`); `grpc_method` is pattern-bounded only | Library maintainers | Deferred |
-| OQ-11 | **gRPC streaming RPCs** get exception sanitizing only — no context, span or metrics (handlers bind context with `request_context_scope`) | Library maintainers | Deferred |
-| OQ-12 | **No gRPC auth / authz interceptors** (gincommon `RequireAuth`, `RequirePermission`, health exemption); handlers check identity themselves | Library maintainers | Open |
+| OQ-6 | **Outbound HTTP always forwards identity**, to any host. gincommon split `PropagateHeaders` (trace + request id) from opt-in `PropagateIdentityHeaders` (SEC-4) Since this release: `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` are the identity-free paths; the default is kept for compatibility. | Library maintainers | Mitigated — default unchanged |
+| OQ-7 | **gRPC client interceptor**: appends (not sets) metadata, so a caller's value is duplicated; forwards no roles; injects no `traceparent` (needs `instrument_grpc_client()`); unary-unary only | Library maintainers | **Resolved** 2026-12-13 — sets not appends, forwards roles, injects `traceparent`, covers all four arities, split into `ClientPropagationInterceptor` / `ClientIdentityInterceptor` |
+| OQ-8 | **RBAC 403 detail names the missing role(s)** (`Requires role 'admin'`); gincommon uses the fixed sentence `The identity is not allowed to perform this operation.` | Library maintainers | **Resolved** 2026-12-13 — the fixed sentence |
+| OQ-9 | **Metrics identity mismatch is silent.** A second initialisation with a different identity is ignored (first wins); gincommon raises `ErrIdentityMismatch`, and upgrades an `unknown` build version to a later real one | Library maintainers | **Resolved** 2026-12-13 — `MetricsIdentityMismatchError`; `unknown` upgrades |
+| OQ-10 | **No gRPC known-method allow-list** (gincommon `RegisterKnownMethods`); `grpc_method` is pattern-bounded only | Library maintainers | **Resolved** 2026-12-13 — `register_known_methods` |
+| OQ-11 | **gRPC streaming RPCs** get exception sanitizing only — no context, span or metrics (handlers bind context with `request_context_scope`) | Library maintainers | **Resolved** 2026-12-13 — streams are observed like unary RPCs (no sizes, no timeout) |
+| OQ-12 | **No gRPC auth / authz interceptors** (gincommon `RequireAuth`, `RequirePermission`, health exemption); handlers check identity themselves | Library maintainers | **Resolved** 2026-12-13 — `RequireAuth` / `RequirePermission` server interceptors, health exempt |
 | OQ-13 | **Example image budget 170 MB** (159 MB measured in CI) instead of gincommon's 150 MB, which budgets a Go binary; reaching 150 MB would mean deleting the bytecode (slower non-root startup) | Platform team | Decided 2026-10-16 (PR #25) — confirm |
 | OQ-14 | **Release `0.3.0`.** `[Unreleased]` held breaking changes; `pyproject.toml` was still `0.2.0` | Library maintainers | **Resolved** 2026-10-17 — `v0.3.0` tagged and released |
 | OQ-15 | **Default export to `localhost:4317`** (TLS outside dev/local), as in gincommon; a service without a collector logs exporter retries until it sets the endpoint or `OTEL_TRACES_EXPORTER=none` | Service owners | Accepted (CHANGELOG rollout note) |
 | OQ-16 | **`record_span_error` records the exception type only**, unlike Go's `span.RecordError` (message + stack) | Platform team | **Resolved** 2026-10-16 — deliberate; consistent with OBS-8 |
 | OQ-17 | **HTTP timeout is cooperative.** It cancels the handler task; a sync handler running in a worker thread keeps running after the 503, and a response that has started is not cut off | Library maintainers | Accepted (ARCHITECTURE.md caveat) |
-| OQ-18 | **A raising readiness check** answers `/ready` with an unclassified 500 instead of 503 `not_ready` | Library maintainers | Open |
+| OQ-18 | **A raising readiness check** answers `/ready` with an unclassified 500 instead of 503 `not_ready` | Library maintainers | **Resolved** 2026-12-13 — `/ready` 503 `not_ready` |
 | OQ-19 | **No import-linter layer contract** (gincommon checks its package graph; pgcommon-py runs `arch-lint`); the graph in §3.2 is observed, with lazy-import cycles | Library maintainers | Deferred |
 | OQ-20 | **grpc.aio loses a sync streaming handler's mid-stream abort (upstream grpcio bug).** On a `grpc.aio` server, a sync (`def`) `unary_stream` / `stream_stream` handler that yields and then calls `context.abort(...)` leaves the client waiting forever in about one call in five: it receives the messages already yielded but never the status. Reproduced with a bare `grpc.aio.server` and **no** interceptor at the same rate as with `AsyncContextServerInterceptor` (60 calls each: grpcio 1.85.1 12 / 60, 1.84.0 11 / 60, 1.80.0 14 / 60 on CPython 3.14, macOS), so it is not caused by this library. Async (`async def`) streaming handlers, sync unary handlers and the threaded `grpc.server` are not affected. **Mitigation:** write streaming handlers on a `grpc.aio` server as `async def`, or serve sync handlers from a threaded `grpc.server`; clients should always set a deadline so a lost status ends as `DEADLINE_EXCEEDED`, not a hang. The interceptor's own part, never aborting a handler's abort a second time, is pinned by `test_sync_wrapper_never_aborts_twice`; there is no end-to-end test of this path because it would inherit the upstream flake (CONC-6). **Next:** report upstream with the reproduction, and re-run it on every grpcio bump | Library maintainers | Open (upstream) |
 
@@ -1219,7 +1219,7 @@ All are RFC 9457 problems (§4.3) with `instance`, `traceId`, `timestamp`, and `
 | 400 | `platform/validation-failed` · `VALIDATION_FAILED` | summary + `validationErrors` | `request_validation_exception_handler` | FastAPI request validation |
 | 400 | `platform/bad-request` · `BAD_REQUEST` | the service's 4xx detail, if any | `http_exception_handler` | `HTTPException(400)` |
 | 401 | `platform/unauthorized` · `UNAUTHORIZED` | `Missing or invalid authentication headers.` | `require_authenticated_user` | no valid `x-user-id` |
-| 403 | `platform/forbidden` · `FORBIDDEN` | `Requires role '<r>'` / `Requires any of roles [...]` / `Missing required roles [...]` (OQ-8); default `The identity is not allowed to perform this operation.` | role dependencies / `ForbiddenException` | role check failed |
+| 403 | `platform/forbidden` · `FORBIDDEN` | `The identity is not allowed to perform this operation.` (OQ-8 resolved) | role dependencies / `ForbiddenException` | role check failed |
 | 404 | `platform/not-found` · `ROUTE_NOT_FOUND` | `No route matches the request path.` | `http_exception_handler` | no route matched |
 | 405 | `platform/method-not-allowed` · `METHOD_NOT_ALLOWED` | `The route does not support the request method.` | `http_exception_handler` | method not allowed |
 | 4xx | `type_for_status(status)` | the service's detail | `http_exception_handler` | other `HTTPException` |

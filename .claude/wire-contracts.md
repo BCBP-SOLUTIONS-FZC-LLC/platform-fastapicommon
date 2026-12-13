@@ -24,7 +24,7 @@ gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authen
 | Client | Sends |
 |---|---|
 | `create_platform_http_client()` | `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` — to **any** host (internal services only, OQ-6) |
-| `ContextClientInterceptor` (+ `instrument_grpc_client()` for `traceparent`) | ids and identity, no roles; unary calls only (OQ-7) |
+| `ClientPropagationInterceptor` / `ClientIdentityInterceptor` / `ContextClientInterceptor` (both) | metadata is set, never appended: `traceparent`, `x-request-id` (kept if set), `x-correlation-id`; identity `x-user-id`, `x-tenant-id`, `x-tenant-roles` replaced (no roles header without roles); all four arities (OQ-7 resolved) |
 
 ## RFC 9457 Problem Types
 

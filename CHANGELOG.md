@@ -13,12 +13,29 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 - **Example image:** `libc6` / `libc-bin` pinned to 2.41-12+deb13u6 (CVE-2026-136270, glibc), the OpenSSL 3.5.10 pins and a re-pinned `python:3.15-slim` digest (Trivy gate), plus `astral-sh/uv` 0.13.13 and `setup-uv` 10.4.1 (Dependabot #94, #95).
 
+### Changed (breaking)
+
+Replicating platform-gincommon more closely; each closes an LLD §16 open question. Allowed as a MINOR before 1.0 (`VERSIONING.md`).
+
+- **A metrics identity mismatch raises** (OQ-9): a second `init_metrics` / `create_platform_app` in one process with a different domain, service, environment or version raises `MetricsIdentityMismatchError` (a `ValueError`) naming the field, as gincommon's `ErrIdentityMismatch`. The same identity is a no-op; a real build version upgrades an established `unknown` (`platform_build_info` is relabelled). Tests that build apps with different identities pass `registry=` to `init_metrics`.
+- **The RBAC 403 detail is fixed** (OQ-8): `RequireRole` / `RequireAnyRole` / `RequireAllRoles` answer `The identity is not allowed to perform this operation.` instead of naming the missing role(s).
+- **`ContextClientInterceptor` sets, does not append** (OQ-7): `x-user-id`, `x-tenant-id`, `x-request-id`, `x-correlation-id` replace a caller's value (an explicit `x-request-id` is kept), `x-tenant-roles` is now forwarded (and removed when there are none), `traceparent` is injected without `instrument_grpc_client()`, and unary-stream, stream-unary and stream-stream calls are covered.
+- **gRPC streaming RPCs are observed** (OQ-11): a server span, the bound RequestContext for the whole stream, `platform_grpc_*` metrics and one `grpc_request` log when the stream ends (a client cancel is `Canceled`). Dashboards gain stream series; message sizes are not recorded for streams.
+- **A raising readiness check is `503 not_ready`** (OQ-18), logged as `readiness_check_failed` with the exception type only, instead of an unclassified 500.
+
 ### Changed
 
 - **Dependencies consolidated** (Dependabot #97-#103): `astral-sh/uv` 0.13.13 → 0.13.14 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.2; locked `fastapi` 0.166.0, `uvicorn` 0.56.0, `opentelemetry-*` 1.46.1 / 0.67b1, `black` 26.12.0 and every other locked package at its latest (`uv lock --upgrade`); the `pyproject.toml` floors are unchanged.
 
 ### Added
 
+- **gRPC auth and permission interceptors** (OQ-12; gincommon `RequireAuth` / `RequirePermission`): `RequireAuthServerInterceptor` (exactly one valid `x-user-id` and `x-tenant-id`; `UNAUTHENTICATED` `missing` / `ambiguous` / `blank` / `invalid`), `RequirePermissionServerInterceptor(action, resource, authorizer)` (`PERMISSION_DENIED`, `INTERNAL` without the message, `FAILED_PRECONDITION` when no context is bound), each with an `Async…` twin and covering all four call arities; `grpc.health.v1` `Check` / `Watch` / `List` pass without identity.
+- **`fastapicommon.rbac.RequirePermission`, `Authorizer`, `AccessDenied`** (gincommon `RequirePermission`, `port.Authorizer`): the policy stays in the service; a denial is the 403 plus the `authz: access denied` entry, any other failure a 500 without detail.
+- **`TimeoutServerInterceptor` / `AsyncTimeoutServerInterceptor`** (gincommon `TimeoutUnaryInterceptor`): cap a unary RPC at N seconds (`DEADLINE_EXCEEDED`; a shorter client deadline is kept; cooperative like the HTTP timeout, OQ-17). Streaming RPCs are not limited.
+- **`register_health(server)`** (gincommon `RegisterHealth`; needs the new `grpcio-health-checking` in the `grpc` extra) and **`register_known_methods(*services)`** (OQ-10; gincommon `RegisterKnownMethods`): a process-wide, additive allow-list that bounds `grpc_method` and the span name to the served methods.
+- **`ClientPropagationInterceptor` / `ClientIdentityInterceptor`** (gincommon `UnaryClientInterceptor` / `UnaryClientIdentityInterceptor`): trace context and ids without identity, and identity alone; `ContextClientInterceptor` is both.
+- **`create_platform_http_client(forward_identity=False)`** (OQ-6; gincommon `PropagateHeaders`): only `traceparent`, `x-request-id` and `x-correlation-id` leave (no identity, no baggage), for destinations outside the trust boundary. The default is unchanged (`True`, `PropagateIdentityHeaders`), which now also drops a roles header the caller did not verify.
+- **`fastapicommon.problem.openapi_components()`, `standard_responses()`, `problem_responses()`, `add_problem_openapi(app)`** (gincommon `OpenAPIComponents`, `StandardResponses`): the shared `ProblemDetails` / `ValidationError` schemas and the eight standard error responses for FastAPI's OpenAPI document.
 - **`fastapicommon.telemetry.start_span`** (gincommon v2.9.0 `StartSpan`): a context manager that runs a block in a new span with `kind` (`SpanKind`, re-exported), `links` (`SpanRef`s; an invalid one is ignored), string `attributes` and a tracer `scope` (default `platform-fastapicommon`), without importing OpenTelemetry. An exception leaving the block is recorded by **type only** (Go's `end(err)` also exports the message; this library never does) and re-raised.
 - **`SpanRef` / `span_ref_from_context`** (gincommon v2.9.0 `SpanRef`, `SpanRefFromContext`): the W3C hex trace and span ids of the current span, to carry in an event envelope and link back to from a consumer.
 - **`set_span_attribute(key, value)`** (gincommon v2.10.0 `SetSpanAttribute`): set a string attribute on the current span after `start_span`; a no-op without a recording span.

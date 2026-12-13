@@ -397,9 +397,9 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
     (``context.abort`` / ``set_code``) is kept. Any other exception becomes ``INTERNAL
     "internal server error"``, logged at error level as ``unclassified error`` with the
     exception types and stack frames, never the message (gincommon's error sanitizer
-    contract). Streaming RPCs get no request context or metrics; use
-    ``fastapicommon.context.request_context_scope`` inside a streaming handler if it needs
-    request context.
+    contract). Streaming RPCs are observed like unary ones: server span, bound RequestContext
+    (for the whole stream), metrics and the ``grpc_request`` log, written when the stream ends
+    (a client cancel is ``Canceled``); message sizes are not recorded for streams.
     """
 
     def __init__(self, settings: PlatformSettings | None = None) -> None:
@@ -421,7 +421,7 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
         """The observed handler for a sync behaviour (also used by the ``grpc.aio``
         interceptor for sync handlers, which that server runs in its migration thread pool)."""
         if not handler.unary_unary:
-            return self._sanitize_streaming(handler, method)
+            return self._observe_streaming(handler, method)
 
         original_behavior = handler.unary_unary
 
@@ -447,51 +447,69 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
             response_serializer=handler.response_serializer,
         )
 
-    def _sanitize_streaming(
+    def _observe_streaming(
         self, handler: grpc.RpcMethodHandler, method: str
     ) -> grpc.RpcMethodHandler:
-        """Streaming RPCs keep their behaviour (no request context or metrics), but an
-        exception is sanitized like a unary one, including one raised mid-stream."""
+        """Streaming RPCs get what unary ones get: the server span, the bound RequestContext, the
+        in-flight gauge, the ``platform_grpc_*`` metrics, the ``grpc_request`` log (once, when the
+        stream ends) and exception sanitizing, including an exception raised mid-stream. The
+        context is bound for the whole stream, so inner interceptors (auth, permission) and the
+        handler see it. Message sizes are not recorded for streams."""
         service = self._service
 
-        def guard(context: Any, run: Callable[[], Any]) -> Any:
-            try:
-                return run()
-            except Exception as exc:
-                _sanitize(method, exc, context, service)
-                raise
+        def streaming_unary(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
+            def run(request: Any, servicer_context: Any) -> Any:
+                context = _observable(servicer_context)
+                rpc = _UnaryRpc(method, context)
+                response: Any = None
+                try:
+                    response = behavior(request, context)
+                    return response
+                except Exception as exc:
+                    rpc.failed(exc, context)
+                    _sanitize(method, exc, context, service)
+                    raise
+                finally:
+                    rpc.finish(context, None, response)
 
-        def guard_iter(context: Any, it: Iterator[Any]) -> Iterator[Any]:
-            try:
-                yield from it
-            except Exception as exc:
-                _sanitize(method, exc, context, service)
-                raise
+            return run
+
+        def streaming_iter(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
+            def run(request: Any, servicer_context: Any) -> Iterator[Any]:
+                context = _observable(servicer_context)
+                # The generator body runs on the thread that iterates it, so the context binds
+                # and unbinds on one thread, and inner interceptors run with it bound.
+                rpc = _UnaryRpc(method, context)
+                try:
+                    yield from behavior(request, context)
+                    # A handler that stops when its client went away ends without an exception,
+                    # while grpc has not yet sent a status for a completed stream.
+                    is_active = getattr(context, "is_active", None)
+                    if callable(is_active) and not is_active():
+                        rpc.cancelled(context)
+                except GeneratorExit:
+                    rpc.cancelled(context)
+                    raise
+                except Exception as exc:
+                    rpc.failed(exc, context)
+                    _sanitize(method, exc, context, service)
+                    raise
+                finally:
+                    rpc.finish(context, None, None)
+
+            return run
 
         kw = {
             "request_deserializer": handler.request_deserializer,
             "response_serializer": handler.response_serializer,
         }
-
-        def streaming(behavior: Callable[[Any, Any], Any], iterates: bool) -> Callable[..., Any]:
-            def run(request: Any, servicer_context: Any) -> Any:
-                ctx = _observable(servicer_context)
-                result = guard(ctx, lambda: behavior(request, ctx))
-                return guard_iter(ctx, result) if iterates else result
-
-            return run
-
         if handler.unary_stream:
-            return grpc.unary_stream_rpc_method_handler(
-                streaming(handler.unary_stream, iterates=True), **kw
-            )
+            return grpc.unary_stream_rpc_method_handler(streaming_iter(handler.unary_stream), **kw)
         if handler.stream_unary:
-            return grpc.stream_unary_rpc_method_handler(
-                streaming(handler.stream_unary, iterates=False), **kw
-            )
+            return grpc.stream_unary_rpc_method_handler(streaming_unary(handler.stream_unary), **kw)
         if handler.stream_stream:
             return grpc.stream_stream_rpc_method_handler(
-                streaming(handler.stream_stream, iterates=True), **kw
+                streaming_iter(handler.stream_stream), **kw
             )
         return handler  # pragma: no cover - grpc handlers always have one arity set
 
@@ -505,7 +523,7 @@ class AsyncContextServerInterceptor(grpc.aio.ServerInterceptor):  # type: ignore
     ``async def`` handlers (coroutines and async generators) are wrapped asynchronously. Sync
     handlers keep running in the server's ``migration_thread_pool`` and are wrapped exactly as
     :class:`ContextServerInterceptor` wraps them. A handler's own ``context.abort`` is passed
-    through untouched (its status is already sent). Streaming RPCs get exception sanitizing only,
+    through untouched (its status is already sent). Streaming RPCs are observed like unary ones,
     as with the threaded interceptor.
     """
 
@@ -548,14 +566,34 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
         if not isinstance(exc, grpc.aio.AbortError):
             await _sanitize_async(method, exc, context, service)
 
-    if handler.unary_unary:
-        original = handler.unary_unary
+    def guarded(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
+        # Keep the behaviour's kind: grpc.aio calls an async generator and a coroutine that
+        # writes with context.write differently. Every arity is observed like a unary RPC; for a
+        # stream, `finish` runs when it ends.
+        if inspect.isasyncgenfunction(behavior):
 
-        async def unary_unary(request: Any, context: Any) -> Any:
+            async def generator(request: Any, context: Any) -> AsyncIterator[Any]:
+                rpc = _UnaryRpc(method, context)
+                try:
+                    async for item in behavior(request, context):
+                        yield item
+                except asyncio.CancelledError:
+                    rpc.cancelled(context)
+                    raise
+                except Exception as exc:
+                    rpc.failed(exc, context)
+                    await on_error(exc, context)
+                    raise
+                finally:
+                    rpc.finish(context, None, None)
+
+            return generator
+
+        async def coroutine(request: Any, context: Any) -> Any:
             rpc = _UnaryRpc(method, context)
             response: Any = None
             try:
-                response = await original(request, context)
+                response = await behavior(request, context)
                 return response
             except asyncio.CancelledError:
                 rpc.cancelled(context)
@@ -565,34 +603,12 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
                 await on_error(exc, context)
                 raise
             finally:
-                rpc.finish(context, request, response)
-
-        return grpc.unary_unary_rpc_method_handler(unary_unary, **kw)
-
-    def guarded(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
-        # Keep the behaviour's kind: grpc.aio calls an async generator and a coroutine that
-        # writes with context.write differently.
-        if inspect.isasyncgenfunction(behavior):
-
-            async def generator(request: Any, context: Any) -> AsyncIterator[Any]:
-                try:
-                    async for item in behavior(request, context):
-                        yield item
-                except Exception as exc:
-                    await on_error(exc, context)
-                    raise
-
-            return generator
-
-        async def coroutine(request: Any, context: Any) -> Any:
-            try:
-                return await behavior(request, context)
-            except Exception as exc:
-                await on_error(exc, context)
-                raise
+                rpc.finish(context, request if handler.unary_unary else None, response)
 
         return coroutine
 
+    if handler.unary_unary:
+        return grpc.unary_unary_rpc_method_handler(guarded(handler.unary_unary), **kw)
     if handler.unary_stream:
         return grpc.unary_stream_rpc_method_handler(guarded(handler.unary_stream), **kw)
     if handler.stream_unary:
