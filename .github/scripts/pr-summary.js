@@ -27,6 +27,7 @@ const rows = [
   ['Tests (unit · integration) · Python 3.12–3.15 · lowest deps',                   'validate-test'],
   [COVERAGE_LABEL,                                                                   'validate-test'],
   ['Code quality (lock · ruff format · black · ruff · mypy --strict · observability standard · gincommon parity · docs · pip-audit · build)', 'validate-quality'],
+  ['Dependency scan (OWASP Dependency-Check, CVSS ≥ 7)',                             'validate-dependencies'],
   ['Example service image build + Dockerfile lint',                                  'build-image'],
   ['Trivy CVE scan',                                                                 'trivy'],
   ['Example service smoke + e2e tests',                                              'smoke'],

@@ -121,6 +121,19 @@ jobs:
     secrets:
       CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
 
+  # ── runs in parallel with validate-test + validate-quality ───────────────
+  # OWASP Dependency-Check on the locked runtime dependencies, blocking at CVSS 7 (needs the
+  # secret NVD_API_KEY). Gates push only, like validate-quality.
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: changes
+    uses: ./.github/workflows/validate-dependencies.yml
+    with:
+      skip: ${{ needs.changes.outputs.code != 'true' }}
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
   # ── informational: public-API changes since the last release.
   # release.yml runs the same check as a blocking gate for the tag.
   api-compat:
@@ -435,7 +448,7 @@ jobs:
   pr-summary:
     name: PR summary
     runs-on: ubuntu-latest
-    needs: [changes, validate-test, validate-quality, build-image, trivy, smoke]
+    needs: [changes, validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     # always(): report failures too, not only the all-green case. Runs on
     # docs-only PRs too, and says so.
     if: always() && github.event_name == 'pull_request'
@@ -470,7 +483,7 @@ jobs:
   push:
     name: Push image → GHCR
     runs-on: ubuntu-latest
-    needs: [changes, validate-test, validate-quality, trivy, smoke]
+    needs: [changes, validate-test, validate-quality, validate-dependencies, trivy, smoke]
     if: github.event_name == 'push' && needs.changes.outputs.code == 'true'
     timeout-minutes: 25
     permissions:

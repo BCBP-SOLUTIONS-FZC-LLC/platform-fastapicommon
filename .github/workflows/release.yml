@@ -12,6 +12,7 @@
 #            ├─► build-image ──────┼──► trivy ────────────────┤──► push ──► pypi-publish ──► publish
 #            │                     └──► smoke ────────────────┤
 #            ├─► validate-quality ────────────────────────────┤
+#            ├─► validate-dependencies ───────────────────────┤
 #            └─► api-compat ──────────────────────────────────┘
 #
 # (trivy and smoke need validate-test + build-image, exactly as in ci.yml;
@@ -171,6 +172,17 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
       require_gincommon_parity: true
+
+  # ── same as ci.yml: OWASP Dependency-Check, blocking at CVSS 7 ────────────
+  validate-dependencies:
+    name: Validate / Dependencies
+    needs: verify
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets:
+      CI_REPO_READ_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN }}
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
 
   # ── release-only gate: no breaking public-API change unless the version may
   # break (griffe vs the highest stable tag below this one; ci.yml runs it as
@@ -495,7 +507,7 @@ jobs:
   push:
     name: Push image → GHCR
     runs-on: ubuntu-latest
-    needs: [verify, validate-test, validate-quality, api-compat, trivy, smoke, interop, dist]
+    needs: [verify, validate-test, validate-quality, validate-dependencies, api-compat, trivy, smoke, interop, dist]
     timeout-minutes: 25
     outputs:
       digest: ${{ steps.pushed.outputs.digest }}

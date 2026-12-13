@@ -763,7 +763,7 @@ Six workflow files, ported from platform-gincommon; shell logic lives in `.githu
 - **`changelog-check.yml`** — PRs touching `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt` or the `Dockerfile` must update `CHANGELOG.md` (Dependabot exempt).
 - **`release.yml`** (`v*` tags or manual) — see [Cutting a release](#cutting-a-release).
 
-**Required repository secret:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases).
+**Required repository secrets:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases); `NVD_API_KEY` — for the OWASP Dependency-Check job (`validate-dependencies.yml`), which fails without it.
 
 ---
 
