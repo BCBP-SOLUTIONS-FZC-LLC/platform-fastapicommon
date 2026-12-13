@@ -13,6 +13,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 - **Example image:** `libc6` / `libc-bin` pinned to 2.41-12+deb13u6 (CVE-2026-136270, glibc), the OpenSSL 3.5.10 pins and a re-pinned `python:3.15-slim` digest (Trivy gate), plus `astral-sh/uv` 0.13.13 and `setup-uv` 10.4.1 (Dependabot #94, #95).
 
+### Changed
+
+- **Dependencies consolidated** (Dependabot #97-#103): `astral-sh/uv` 0.13.13 → 0.13.14 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.2; locked `fastapi` 0.166.0, `uvicorn` 0.56.0, `opentelemetry-*` 1.46.1 / 0.67b1, `black` 26.12.0 and every other locked package at its latest (`uv lock --upgrade`); the `pyproject.toml` floors are unchanged.
+
 ### Added
 
 - **`fastapicommon.telemetry.start_span`** (gincommon v2.9.0 `StartSpan`): a context manager that runs a block in a new span with `kind` (`SpanKind`, re-exported), `links` (`SpanRef`s; an invalid one is ignored), string `attributes` and a tracer `scope` (default `platform-fastapicommon`), without importing OpenTelemetry. An exception leaving the block is recorded by **type only** (Go's `end(err)` also exports the message; this library never does) and re-raised.
