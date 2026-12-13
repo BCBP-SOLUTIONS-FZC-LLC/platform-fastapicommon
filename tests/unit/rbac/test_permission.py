@@ -89,3 +89,23 @@ def test_missing_request_context_is_a_500(capsys: pytest.CaptureFixture[str]) ->
     response = _client(_Policy("allow"), with_platform=False).get("/t")
     assert response.status_code == 500
     assert "authz: request context missing" in capsys.readouterr().err
+
+
+def test_the_policy_is_never_asked_about_an_anonymous_identity() -> None:
+    """Regression: the context is bound even for anonymous requests, so the authorizer used to
+    run with no user (gincommon's AuthZ sits behind the protected stack)."""
+    policy = _Policy("allow")
+    response = _client(policy).get("/t")  # no identity headers
+    assert response.status_code == 401
+    assert policy.seen is None
+
+
+def test_the_policy_is_never_asked_about_a_rejected_identity() -> None:
+    policy = _Policy("allow")
+    headers = {
+        "x-user-id": "u1",
+        "x-tenant-id": "t1",
+        "x-tenant-roles": ",".join(f"r{i}" for i in range(100)),
+    }
+    assert _client(policy).get("/t", headers=headers).status_code == 401
+    assert policy.seen is None

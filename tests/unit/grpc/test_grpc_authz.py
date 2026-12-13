@@ -329,3 +329,30 @@ async def test_aio_permission_allow_deny_fail(aio_serve: Any, policy: Policy) ->
             await denied.unary_unary("/t.T/Unary", _ident, _ident)(b"x", metadata=IDENTITY)
         assert info.value.code() is code
         assert SECRET not in (info.value.details() or "")
+
+
+def test_permission_never_asks_the_policy_about_an_anonymous_or_rejected_identity() -> None:
+    """Regression: the context interceptor binds a context for anonymous calls and for an
+    over-cap roles header (identity absent), so the authorizer used to run without an identity."""
+    policy = Policy()
+    server, channel = _permission_channel(policy)
+    try:
+        for metadata in (
+            (),
+            IDENTITY + (("x-tenant-roles", ",".join(f"r{i}" for i in range(100))),),
+        ):
+            with pytest.raises(grpc.RpcError) as info:
+                _calls(channel)["Unary"](metadata=metadata)
+            assert info.value.code() is grpc.StatusCode.UNAUTHENTICATED
+    finally:
+        channel.close()
+        server.stop(None)
+    assert policy.calls == 0
+
+
+def test_auth_rejects_an_over_cap_roles_header(auth_channel: grpc.Channel) -> None:
+    metadata = IDENTITY + (("x-tenant-roles", ",".join(f"r{i}" for i in range(100))),)
+    with pytest.raises(grpc.RpcError) as info:
+        _calls(auth_channel)["Unary"](metadata=metadata)
+    assert info.value.code() is grpc.StatusCode.UNAUTHENTICATED
+    assert info.value.details() == "invalid tenant roles"

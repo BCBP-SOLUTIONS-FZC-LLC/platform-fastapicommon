@@ -94,3 +94,15 @@ def test_set_span_attribute_inside_and_without_a_span() -> None:
     (finished,) = exporter.get_finished_spans()
     assert finished.attributes == {"outcome": "ok"}
     assert span.is_recording() is False
+
+
+def test_cancellation_is_not_a_span_error() -> None:
+    """Regression: BaseException handling marked a cancelled operation as a failed span."""
+    import asyncio
+
+    exporter = _install()
+    with pytest.raises(asyncio.CancelledError), start_span("op"):
+        raise asyncio.CancelledError
+    shutdown_tracing()
+    (span,) = exporter.get_finished_spans()
+    assert span.status.status_code.name == "UNSET"

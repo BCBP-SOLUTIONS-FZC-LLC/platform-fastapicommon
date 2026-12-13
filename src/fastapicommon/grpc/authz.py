@@ -66,7 +66,15 @@ def _auth_denial(context: Any, aio: bool) -> _Denial | None:
     for key, value in context.invocation_metadata() or ():
         if isinstance(value, str):
             metadata.setdefault(key.lower(), []).append(value)
-    return _required(metadata, USER_ID_HEADER) or _required(metadata, TENANT_ID_HEADER)
+    denial = _required(metadata, USER_ID_HEADER) or _required(metadata, TENANT_ID_HEADER)
+    if denial is not None:
+        return denial
+    # The context interceptor is lenient: an over-cap roles header makes the whole identity
+    # absent without aborting (gincommon's context interceptor answers Unauthenticated).
+    rpc = get_request_context_or_none()
+    if rpc is not None and rpc.identity_rejection is not None:
+        return grpc.StatusCode.UNAUTHENTICATED, "invalid tenant roles"
+    return None
 
 
 def _guarded(handler: grpc.RpcMethodHandler, check: _Check, aio: bool) -> grpc.RpcMethodHandler:
@@ -197,6 +205,9 @@ def _permission_check(action: str, resource: str, authorizer: Authorizer) -> _Ch
                 "request context missing: install ContextServerInterceptor before "
                 "RequirePermissionServerInterceptor",
             )
+        if rpc.identity_rejection is not None or not rpc.user_id or not rpc.tenant_id:
+            # Never ask the policy about an unverified or anonymous identity.
+            return grpc.StatusCode.UNAUTHENTICATED, "missing or invalid identity"
         try:
             result = authorizer.authorize(rpc, action, resource)
         except Exception as exc:

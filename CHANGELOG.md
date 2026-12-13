@@ -11,7 +11,9 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ### Security
 
-- **Example image:** `libc6` / `libc-bin` pinned to 2.41-12+deb13u6 (CVE-2026-136270, glibc), the OpenSSL 3.5.10 pins and a re-pinned `python:3.15-slim` digest (Trivy gate), plus `astral-sh/uv` 0.13.13 and `setup-uv` 10.4.1 (Dependabot #94, #95).
+- **Example image:** `libc6` / `libc-bin` pinned to 2.41-12+deb13u6 (CVE-2026-136270, glibc), the OpenSSL 3.5.10 pins and a re-pinned `python:3.15-slim` digest (Trivy gate), (Trivy gate).
+
+- **Example image re-pinned** (`python:3.15-slim` digest) and `libssl3t64` / `openssl` / `openssl-provider-legacy` pinned to 3.5.10-1~deb13u1 for the OpenSSL fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.
 
 ### Changed (breaking)
 
@@ -21,11 +23,9 @@ Replicating platform-gincommon more closely; each closes an LLD §16 open questi
 - **The RBAC 403 detail is fixed** (OQ-8): `RequireRole` / `RequireAnyRole` / `RequireAllRoles` answer `The identity is not allowed to perform this operation.` instead of naming the missing role(s).
 - **`ContextClientInterceptor` sets, does not append** (OQ-7): `x-user-id`, `x-tenant-id`, `x-request-id`, `x-correlation-id` replace a caller's value (an explicit `x-request-id` is kept), `x-tenant-roles` is now forwarded (and removed when there are none), `traceparent` is injected without `instrument_grpc_client()`, and unary-stream, stream-unary and stream-stream calls are covered.
 - **gRPC streaming RPCs are observed** (OQ-11): a server span, the bound RequestContext for the whole stream, `platform_grpc_*` metrics and one `grpc_request` log when the stream ends (a client cancel is `Canceled`). Dashboards gain stream series; message sizes are not recorded for streams.
+- **`RequirePermission` never runs the policy for an anonymous or rejected identity** (401 / `UNAUTHENTICATED`; `RequireAuthServerInterceptor` also rejects an over-cap roles header), since the context is bound even for such requests.
 - **A raising readiness check is `503 not_ready`** (OQ-18), logged as `readiness_check_failed` with the exception type only, instead of an unclassified 500.
 
-### Changed
-
-- **Dependencies consolidated** (Dependabot #97-#103): `astral-sh/uv` 0.13.13 → 0.13.14 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.2; locked `fastapi` 0.166.0, `uvicorn` 0.56.0, `opentelemetry-*` 1.46.1 / 0.67b1, `black` 26.12.0 and every other locked package at its latest (`uv lock --upgrade`); the `pyproject.toml` floors are unchanged.
 
 ### Added
 
@@ -33,7 +33,7 @@ Replicating platform-gincommon more closely; each closes an LLD §16 open questi
 - **`fastapicommon.rbac.RequirePermission`, `Authorizer`, `AccessDenied`** (gincommon `RequirePermission`, `port.Authorizer`): the policy stays in the service; a denial is the 403 plus the `authz: access denied` entry, any other failure a 500 without detail.
 - **`TimeoutServerInterceptor` / `AsyncTimeoutServerInterceptor`** (gincommon `TimeoutUnaryInterceptor`): cap a unary RPC at N seconds (`DEADLINE_EXCEEDED`; a shorter client deadline is kept; cooperative like the HTTP timeout, OQ-17). Streaming RPCs are not limited.
 - **`register_health(server)`** (gincommon `RegisterHealth`; needs the new `grpcio-health-checking` in the `grpc` extra) and **`register_known_methods(*services)`** (OQ-10; gincommon `RegisterKnownMethods`): a process-wide, additive allow-list that bounds `grpc_method` and the span name to the served methods.
-- **`ClientPropagationInterceptor` / `ClientIdentityInterceptor`** (gincommon `UnaryClientInterceptor` / `UnaryClientIdentityInterceptor`): trace context and ids without identity, and identity alone; `ContextClientInterceptor` is both.
+- **`ClientPropagationInterceptor` / `ClientIdentityInterceptor`** (gincommon `UnaryClientInterceptor` / `UnaryClientIdentityInterceptor`): trace context (no baggage) and ids without identity, and identity alone; `ContextClientInterceptor` is both.
 - **`create_platform_http_client(forward_identity=False)`** (OQ-6; gincommon `PropagateHeaders`): only `traceparent`, `x-request-id` and `x-correlation-id` leave (no identity, no baggage), for destinations outside the trust boundary. The default is unchanged (`True`, `PropagateIdentityHeaders`), which now also drops a roles header the caller did not verify.
 - **`fastapicommon.problem.openapi_components()`, `standard_responses()`, `problem_responses()`, `add_problem_openapi(app)`** (gincommon `OpenAPIComponents`, `StandardResponses`): the shared `ProblemDetails` / `ValidationError` schemas and the eight standard error responses for FastAPI's OpenAPI document.
 - **`fastapicommon.telemetry.start_span`** (gincommon v2.9.0 `StartSpan`): a context manager that runs a block in a new span with `kind` (`SpanKind`, re-exported), `links` (`SpanRef`s; an invalid one is ignored), string `attributes` and a tracer `scope` (default `platform-fastapicommon`), without importing OpenTelemetry. An exception leaving the block is recorded by **type only** (Go's `end(err)` also exports the message; this library never does) and re-raised.
@@ -43,20 +43,16 @@ Replicating platform-gincommon more closely; each closes an LLD §16 open questi
 
 ### Changed
 
+- **Dependencies consolidated** (Dependabot #97-#103): `astral-sh/uv` 0.13.13 → 0.13.14 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.2; locked `fastapi` 0.166.0, `uvicorn` 0.56.0, `opentelemetry-*` 1.46.1 / 0.67b1, `black` 26.12.0 and every other locked package at its latest (`uv lock --upgrade`); the `pyproject.toml` floors are unchanged.
 - **Registry re-vendored from platform-gincommon v2.10.2**, byte for byte: the three `platform_sealing_*` entries (`approved` since v2.10.2; proposed in v2.10.0) and the `platform-sealing` `library` value, the `platform_dependency_request_seconds` help text naming the platform-sealing dependencies, and `""` in `platform_sealing_operations_total`'s `reason` values. Inventory regenerated; `GINCOMMON_REF` is `v2.10.2`.
 - **A registry entry may document an empty label value** (gincommon v2.10.1): the self-check exempts `""` from the label's global vocabulary (other values stay strict) and the inventory renders it as `""`; a successful `platform_sealing_operations_total{reason=""}` is not reported as outside the vocabulary.
 
 ### Not ported
 
+Divergences that remain are recorded in LLD §16 OQ-21.
+
+
 - `problem.SwaggerDefinitions()` (v2.9.0) and the Gin validator field-name fix: FastAPI generates OpenAPI 3 itself and reports pydantic field names; there is no Swagger 2 and no build-order dependency here.
-
-### Security
-
-- **Example image re-pinned** (`python:3.15-slim` digest) and `libssl3t64` / `openssl` / `openssl-provider-legacy` pinned to 3.5.10-1~deb13u1 for the OpenSSL fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.
-
-### Changed
-
-- **Dependencies consolidated** (Dependabot #94, #95): `astral-sh/uv` 0.13.10 → 0.13.13 (Dockerfile, `setup-uv` `version`), `astral-sh/setup-uv` 10.4.0 → 10.4.1.
 
 ## [0.8.0] - 2026-12-02
 

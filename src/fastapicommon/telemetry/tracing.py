@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import sys
 import threading
 from collections.abc import Iterator, Mapping, MutableMapping, Sequence
@@ -63,7 +64,6 @@ from opentelemetry.trace import (
     SpanKind,
     Status,
     StatusCode,
-    TraceFlags,
     Tracer,
 )
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
@@ -480,16 +480,17 @@ def span_ref_from_context(context: otel_context.Context | None = None) -> SpanRe
     )
 
 
+_TRACE_ID_HEX = re.compile(r"[0-9a-f]{32}")
+_SPAN_ID_HEX = re.compile(r"[0-9a-f]{16}")
+
+
 def _link_for(ref: SpanRef) -> Link | None:
     """A link to ``ref``; ``None`` when its ids are not valid W3C hex ids (Go ``WithSpanLink``
     ignores such a ref)."""
-    try:
-        trace_id = int(ref.trace_id, 16) if len(ref.trace_id) == 32 else 0
-        span_id = int(ref.span_id, 16) if len(ref.span_id) == 16 else 0
-    except ValueError:
+    if not (_TRACE_ID_HEX.fullmatch(ref.trace_id) and _SPAN_ID_HEX.fullmatch(ref.span_id)):
         return None
     span_context = SpanContext(
-        trace_id=trace_id, span_id=span_id, is_remote=True, trace_flags=TraceFlags(0x01)
+        trace_id=int(ref.trace_id, 16), span_id=int(ref.span_id, 16), is_remote=True
     )
     return Link(span_context) if span_context.is_valid else None
 
@@ -526,7 +527,7 @@ def start_span(
     ) as span:
         try:
             yield span
-        except BaseException as error:
+        except Exception as error:  # cancellation is not a failure (it is `aborted`)
             add_exception_event(span, error)
             span.set_status(Status(StatusCode.ERROR, "operation failed"))
             raise

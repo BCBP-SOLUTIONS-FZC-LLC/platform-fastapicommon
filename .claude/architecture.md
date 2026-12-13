@@ -17,6 +17,7 @@ platform-fastapicommon/
 │   │   ├── validation.py        # normalize_header_value, normalize_request_id, parse_roles(_strict), resolve_identity, resolve_ids,
 │   │   │                        #   MAX_ROLES_HEADER_LEN = 4096, MAX_ROLES = 64 (gincommon domain/validation.go)
 │   │   └── dependencies.py      # get_current_user, require_authenticated_user (401 details per rejection reason)
+│   ├── rbac/permission.py       # Authorizer protocol, AccessDenied, RequirePermission
 │   ├── rbac/dependencies.py     # RequireRole, RequireAnyRole, RequireAllRoles (403 + authz: access denied)
 │   ├── middleware/
 │   │   ├── context.py           # ContextMiddleware(app, trusted_proxies=None); client_ip (Gin ClientIP + SetTrustedProxies),
@@ -42,7 +43,7 @@ platform-fastapicommon/
 │   │   ├── api.py               # new_counter / gauge / histogram (Tier 3), new_shared_* (Tier 1/2), register_labeled
 │   │   ├── router.py · compliance.py · references.py · inventory.py · lint.py   # /metrics; validate(); refs; inventory; CLI
 │   ├── telemetry/tracing.py     # TracingConfig, delegating provider, ensure / init / flush / shutdown, tracer helpers
-│   ├── grpc/{server,client}.py  # Context(Async)ServerInterceptor, ContextClientInterceptor (grpc extra)
+│   ├── grpc/{server,client,authz,timeout,health}.py  # context / auth / permission / timeout interceptors, client interceptors, health + known methods (grpc extra)
 │   ├── health/router.py         # /health, /live, /ready (create_health_router(readiness_checks=...))
 │   ├── propagation/client.py    # create_platform_http_client (httpx.Auth hook stamping ids, identity, traceparent)
 │   ├── _errors.py               # exception type names, error chain, frames, type-only span event, emit_unclassified
@@ -92,4 +93,4 @@ The route label (Gin syntax, `/items/:item_id`, or `unknown`) is matched once pe
 - **Metrics:** `init_metrics(options, registry=None)` builds one `PlatformMetrics` (process-global); before it, `PrometheusMiddleware` is a pass-through and the `new_*` constructors raise `MetricsNotInitializedError`. The identity (`domain`, `service`, `environment`) is validated against the registry at startup — `ValueError` before serving.
 - **Tracing:** one delegating global `TracerProvider` installed once; a later configured install swaps the inner SDK provider (tracers and decorators captured earlier follow), a provisional `unknown_service` install is replaced, a provider the service installed itself is kept. App shutdown calls `flush_tracing()` (≤ 5 s, off the event loop), never `shutdown_tracing()`.
 - **Logging:** `configure_logging` configures structlog through the stdlib root logger; loggers are cached, while level and stack threshold are read per entry.
-- **Request context:** a `ContextVar`, bound for the whole HTTP request (streaming body included) and each unary RPC; reset in `finally` even when metrics or logging fail.
+- **Request context:** a `ContextVar`, bound for the whole HTTP request (streaming body included) and each RPC (streams included); reset in `finally` even when metrics or logging fail.

@@ -320,7 +320,7 @@ A service adds its own middleware with `app.add_middleware` **after** `create_pl
 
 ## gRPC interceptor flow
 
-There is no interceptor-chain composition (gincommon's `Full*Interceptors`): one interceptor per server style does the tracing, context, metrics, logging and error-sanitizing work. `ContextServerInterceptor` wraps a threaded `grpc.server`, `AsyncContextServerInterceptor` a `grpc.aio.server` (async handlers wrapped asynchronously; sync handlers wrapped like the threaded interceptor, so they keep running in the migration thread pool).
+There is no interceptor-chain composition (gincommon's `Full*Interceptors`): one interceptor per server style does the tracing, context, metrics, logging and error-sanitizing work; auth, permission and timeout interceptors are separate and optional (see below). `ContextServerInterceptor` wraps a threaded `grpc.server`, `AsyncContextServerInterceptor` a `grpc.aio.server` (async handlers wrapped asynchronously; sync handlers wrapped like the threaded interceptor, so they keep running in the migration thread pool).
 
 > Source: [`docs/architecture/mermaid/grpc-interceptors.mmd`](docs/architecture/mermaid/grpc-interceptors.mmd)
 
@@ -333,13 +333,13 @@ sequenceDiagram
     participant H as Handler
 
     Note over Client,CCI: outbound call made inside a bound RequestContext
-    Client ->>+ CCI: intercept_unary_unary
-    Note over CCI: append x-user-id, x-tenant-id, x-request-id, x-correlation-id (if set)<br/>no roles, no traceparent (instrument_grpc_client() for that)
+    Client ->>+ CCI: intercept_unary_unary / unary_stream / stream_unary / stream_stream
+    Note over CCI: set (not append) traceparent, x-request-id (kept if set), x-correlation-id,<br/>x-user-id, x-tenant-id, x-tenant-roles (removed when none)<br/>all four arities
     CCI ->>+ Srv: RPC + metadata
     Srv ->>+ CSI: intercept_service(continuation, details)
 
     alt streaming arity
-        Note over CSI: exception sanitizing only (no context, span or metrics)
+        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>no message sizes, no timeout
     else aio server, sync handler
         Note over CSI: wrapped like the threaded interceptor, runs in the migration thread pool
     else unary-unary
@@ -404,13 +404,13 @@ flowchart TD
 
 | Rule | HTTP (`ContextMiddleware`) | gRPC (`_context_from_metadata`) |
 |---|---|---|
-| Repeated `x-user-id` / `x-tenant-id` | whole identity absent, `identity_rejection = "ambiguous <h> header"`; `require_authenticated_user` → 401 `Ambiguous x-user-id header.` / `Ambiguous x-tenant-id header.` | whole identity absent (no gRPC auth interceptor rejects it) |
+| Repeated `x-user-id` / `x-tenant-id` | whole identity absent, `identity_rejection = "ambiguous <h> header"`; `require_authenticated_user` → 401 `Ambiguous x-user-id header.` / `Ambiguous x-tenant-id header.` | whole identity absent; `RequireAuthServerInterceptor` (when installed) rejects it `UNAUTHENTICATED` `ambiguous <key> metadata` |
 | Missing / blank / > 256 bytes / control chars | that field absent → 401 `Missing or invalid authentication headers.` on authenticated routes | that field absent |
 | Repeated `x-tenant-roles` | joined with `,` | joined with `,` |
 | Roles over 4096 bytes or 64 distinct roles | whole identity absent, `identity_rejection = "invalid tenant roles"` → 401 `Invalid tenant roles.` | whole identity absent |
 | `x-request-id` / `x-correlation-id` | `[A-Za-z0-9._-]`, ≤ 128 bytes; invalid → UUID / the request id | same |
-| Where the context lives | `contextvars`, bound for the whole request (body streaming included) | `contextvars`, bound for the unary call |
-| Who rejects | `Depends(require_authenticated_user)` per route — **every route is anonymous by default** (LLD OQ-5) | nobody; the handler checks |
+| Where the context lives | `contextvars`, bound for the whole request (body streaming included) | `contextvars`, bound for the whole call (streams included) |
+| Who rejects | `Depends(require_authenticated_user)` per route — **every route is anonymous by default** (LLD OQ-5) | `RequireAuthServerInterceptor` / `RequirePermissionServerInterceptor` when installed, else the handler checks |
 | Client IP | the socket peer; `X-Forwarded-For` (walked from the right) / `X-Real-IP` only when the peer is in `TRUSTED_PROXIES` (Gin `SetTrustedProxies`) | not set |
 | Trace id | from the active server span | from the active server span |
 
@@ -733,7 +733,7 @@ graph LR
     end
 
     subgraph vendored["Vendored here — byte-identical"]
-        reg["src/fastapicommon/metrics/registry.json<br/>133 entries: 23 approved · 52 proposed · 1 deprecated · 57 removed<br/>26 labels · 9 bucket presets"]
+        reg["src/fastapicommon/metrics/registry.json<br/>136 entries: 26 approved · 52 proposed · 1 deprecated · 57 removed<br/>26 labels · 9 bucket presets"]
         rules["docker/prometheus/rules/*"]
         inv["docs/observability/metric-registry.md (generated)"]
     end
@@ -1000,7 +1000,7 @@ Before a service ships on `0.8.x`, verify:
 - [ ] The service is not reachable around the gateway.
 - [ ] Behind a proxy or load balancer, `TRUSTED_PROXIES` lists its CIDRs (else the client IP is the proxy's).
 - [ ] Every route that needs identity declares `Depends(require_authenticated_user)` or a role dependency.
-- [ ] Outbound calls to third parties do **not** use `create_platform_http_client` (it forwards identity to any host, LLD OQ-6).
+- [ ] Outbound calls to third parties do **not** use `create_platform_http_client` (it forwards identity to any host by default, LLD OQ-6; pass `forward_identity=False` or use a plain client).
 
 **Errors (RFC 9457)**
 - [ ] Handlers raise `PlatformException` subclasses (or `problem_type(...)` types registered in gincommon's `docs/problem-details/registry.md`); no hand-written error bodies.
@@ -1041,7 +1041,7 @@ STRIDE analysis of `platform-fastapicommon` as embedded in a consuming service. 
 | **Repudiation** | Rejected requests leave no trace | `log_auth_rejection` | Every 401 from `require_authenticated_user` writes a warn `auth: request rejected` with request and trace ids and the reason |
 | **Repudiation** | Spoofed identity appears as verified in logs | `identity_log_fields` | Unverified values only in `claimed_*` fields |
 | **Information disclosure** | Exception messages (SQL, PII, tokens) reach a client, log or span | `UnhandledErrorMiddleware`, `_errors`, gRPC sanitizer | Types and code locations only; 5xx problems carry no detail; grpcio never sends `Exception calling application: ...` |
-| **Information disclosure** | Identity forwarded to a third-party API | `create_platform_http_client` | **Open** (LLD OQ-6): it forwards identity to any host; use a plain client for third parties |
+| **Information disclosure** | Identity forwarded to a third-party API | `create_platform_http_client` | **Mitigated** (LLD OQ-6): it forwards identity to any host by default; pass `forward_identity=False` (or use a plain client) for third parties |
 | **Information disclosure** | Secrets in log fields | `sanitize_fields` | Sensitive keys redacted (`*_key`, `password`, `secret`, `token`, `credential`, `session`, ...) |
 | **Denial of service** | Scanner probes or random gRPC methods explode metric cardinality | `http_route_label`, `grpc_method_label` | Route templates / `unknown`; gRPC pattern + 256-byte cap; bounded HTTP methods |
 | **Denial of service** | A huge `x-tenant-roles` header is parsed, logged and re-sent | `parse_roles_strict` | 4096-byte / 64-role cap → identity absent, 401 |

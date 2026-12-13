@@ -11,7 +11,7 @@ import inspect
 from typing import Any, Protocol
 
 from fastapicommon.context import RequestContext, get_request_context_or_none
-from fastapicommon.exceptions import ForbiddenException, PlatformException
+from fastapicommon.exceptions import ForbiddenException, PlatformException, UnauthorizedException
 from fastapicommon.logging import get_logger
 from fastapicommon.logging.audit import log_access_denied
 from fastapicommon.rbac.dependencies import DETAIL_FORBIDDEN
@@ -19,7 +19,7 @@ from fastapicommon.rbac.dependencies import DETAIL_FORBIDDEN
 _logger = get_logger("fastapicommon.authz")
 
 
-class AccessDenied(Exception):  # noqa: N818 - named for what it means, like gincommon's ErrForbidden
+class AccessDenied(Exception):  # noqa: N818 - like gincommon's ErrForbidden
     """Raised by an :class:`Authorizer` to deny (403 / ``PERMISSION_DENIED``). Any other exception
     is an internal failure (500 / ``INTERNAL``): logged by type only, never answered with its
     message."""
@@ -29,10 +29,8 @@ class Authorizer(Protocol):
     """Decides whether ``context`` may perform ``action`` on ``resource``: return normally to
     allow, raise :class:`AccessDenied` to deny. May be ``async``."""
 
-    def authorize(
-        self, context: RequestContext, action: str, resource: str
-    ) -> Any:  # pragma: no cover - protocol
-        ...
+    def authorize(self, context: RequestContext, action: str, resource: str) -> Any:
+        raise NotImplementedError
 
 
 async def authorize(authorizer: Authorizer, action: str, resource: str) -> None:
@@ -45,6 +43,9 @@ async def authorize(authorizer: Authorizer, action: str, resource: str) -> None:
     if context is None:
         _logger.error("authz: request context missing", action=action, resource=resource)
         raise PlatformException()
+    if context.identity_rejection is not None or not context.user_id or not context.tenant_id:
+        # Never ask the policy about an unverified or anonymous identity.
+        raise UnauthorizedException()
     try:
         result = authorizer.authorize(context, action, resource)
         if inspect.isawaitable(result):

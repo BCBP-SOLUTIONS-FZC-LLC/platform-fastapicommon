@@ -531,8 +531,11 @@ class PlatformMetrics:
         ).inc()
         outcome = (*self._const, grpc_method, status_class, error_class)
         self.grpc_duration.labels(*outcome).observe(seconds)
-        self.grpc_request_size.labels(*outcome).observe(request_size)
-        self.grpc_response_size.labels(*outcome).observe(response_size)
+        # A negative size means "not measured" (a stream): no observation, as in Go's RecordGRPC.
+        if request_size >= 0:
+            self.grpc_request_size.labels(*outcome).observe(request_size)
+        if response_size >= 0:
+            self.grpc_response_size.labels(*outcome).observe(response_size)
         if grpc_code == "ResourceExhausted":
             self.grpc_rate_limited.labels(*self._const, grpc_method).inc()
 

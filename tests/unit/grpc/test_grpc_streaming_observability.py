@@ -111,6 +111,24 @@ def test_server_and_client_streams_see_the_context_and_are_counted(
     assert reply == b"u1:ab"
     assert _count(registry, "/t.S/ServerStream", "OK") == 1
     assert _count(registry, "/t.S/ClientStream", "OK") == 1
+    # Sizes are not measured for streams: no observation at all, not a zero one (gincommon
+    # skips a negative size).
+    for name in (
+        "platform_grpc_server_request_size_bytes",
+        "platform_grpc_server_response_size_bytes",
+    ):
+        assert (
+            registry.get_sample_value(
+                f"{name}_count",
+                {
+                    **CONST,
+                    "grpc_method": "/t.S/ServerStream",
+                    "status_class": "2xx",
+                    "error_class": "success",
+                },
+            )
+            is None
+        )
     logged = [r for r in caplog.records if "grpc_request" in r.getMessage()]
     assert len(logged) == 2  # once per stream, at its end
 

@@ -293,8 +293,9 @@ class _UnaryRpc:
     server span, the bound RequestContext, the in-flight gauge, then on :meth:`finish` the
     metrics, the ``grpc_request`` log and the span status."""
 
-    def __init__(self, method: str, context: Any) -> None:
+    def __init__(self, method: str, context: Any, stream: bool = False) -> None:
         self.method = method
+        self.stream = stream  # message sizes are not measured for streams
         metadata = tuple(context.invocation_metadata() or ())
         self.span, parent = _start_server_span(method, metadata)
         # On top of the extracted context (not the current one), so inbound W3C baggage reaches
@@ -366,8 +367,8 @@ class _UnaryRpc:
                 self.grpc_method,
                 code,
                 duration,
-                proto_message_size(request),
-                proto_message_size(response),
+                -1.0 if self.stream else proto_message_size(request),
+                -1.0 if self.stream else proto_message_size(response),
             )
             if panicked:
                 platform.record_grpc_panic(self.grpc_method)
@@ -460,7 +461,7 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
         def streaming_unary(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
             def run(request: Any, servicer_context: Any) -> Any:
                 context = _observable(servicer_context)
-                rpc = _UnaryRpc(method, context)
+                rpc = _UnaryRpc(method, context, stream=True)
                 response: Any = None
                 try:
                     response = behavior(request, context)
@@ -479,7 +480,7 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
                 context = _observable(servicer_context)
                 # The generator body runs on the thread that iterates it, so the context binds
                 # and unbinds on one thread, and inner interceptors run with it bound.
-                rpc = _UnaryRpc(method, context)
+                rpc = _UnaryRpc(method, context, stream=True)
                 try:
                     yield from behavior(request, context)
                     # A handler that stops when its client went away ends without an exception,
@@ -573,7 +574,7 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
         if inspect.isasyncgenfunction(behavior):
 
             async def generator(request: Any, context: Any) -> AsyncIterator[Any]:
-                rpc = _UnaryRpc(method, context)
+                rpc = _UnaryRpc(method, context, stream=True)
                 try:
                     async for item in behavior(request, context):
                         yield item
@@ -590,7 +591,7 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
             return generator
 
         async def coroutine(request: Any, context: Any) -> Any:
-            rpc = _UnaryRpc(method, context)
+            rpc = _UnaryRpc(method, context, stream=not handler.unary_unary)
             response: Any = None
             try:
                 response = await behavior(request, context)
