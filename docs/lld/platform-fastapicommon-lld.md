@@ -88,7 +88,7 @@ This document is the low-level design for **`platform-fastapicommon`**, the shar
 
 It refines the gincommon contracts into Python specifics: exact public signatures, validation rules, initialisation algorithms, error codes and messages, flows, invariants and test obligations. Integration is in [README.md](../../README.md); diagrams and the invariant catalogue are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 
-**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (547 tests: 510 unit, 31 integration, 6 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
+**The code is at this state.** Every behaviour below is implemented on `main` and covered by tests under `tests/` (548 tests: 510 unit, 31 integration, 7 e2e; **100%** line and branch coverage of `src/fastapicommon` over unit + integration). §14.5 lists the canonical tests that pin the load-bearing invariants.
 
 ### 1.1 Relationship to gincommon and the observability standard
 
@@ -1114,7 +1114,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 
 ## 14. Testing Strategy
 
-547 tests (510 unit, 31 integration, 6 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers)). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
+548 tests (510 unit, 31 integration, 7 e2e); `make ci` / CI `Validate / Test` run unit + integration with coverage (gate 90%, `coverage-gate.sh`; current **100%** line and branch, with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers)). e2e runs in the smoke job against the built image. New code is expected to keep 100%: an unreachable branch is restructured away rather than excluded.
 
 ### 14.1 Unit tests (`tests/unit/`, no Docker)
 
@@ -1144,7 +1144,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 
 ### 14.4 E2E and smoke
 
-`tests/e2e/` (6 tests) builds and runs the real image and calls it over HTTP. CI's `smoke-tests.sh` gates the same image (§13.2). `make smoke-test` runs both locally (the size gate is lenient under Docker Desktop's containerd store, which reports the compressed size).
+`tests/e2e/` (7 tests) builds and runs the real image and calls it over HTTP. CI's `smoke-tests.sh` gates the same image (§13.2). `make smoke-test` runs both locally (the size gate is lenient under Docker Desktop's containerd store, which reports the compressed size).
 
 ### 14.5 Canonical test cases (do not break)
 

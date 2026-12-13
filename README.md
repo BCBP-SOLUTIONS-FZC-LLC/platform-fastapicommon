@@ -640,7 +640,7 @@ Full list with the invariants each pins: [LLD §14.5](docs/lld/platform-fastapic
 
 ### Coverage
 
-`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 547 tests (510 unit, 31 integration, 6 e2e), with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep new code at 100% without new pragmas: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
+`make cover-check` (CI: `coverage-gate.sh`, `COVERAGE_THRESHOLD`) fails below **90%** (`pyproject.toml` `fail_under`) over unit + integration; the current total is **100%** (lines and branches) across 548 tests (510 unit, 31 integration, 7 e2e), with six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep new code at 100% without new pragmas: test a reachable path, restructure an unreachable one away. `tests/e2e` runs against the built image (`--no-cov`: it measures a container, not this process). The same suites also run on Python 3.13 / 3.14 / 3.15 and with every runtime dependency at its floor (`lowest-deps.sh`).
 
 ---
 

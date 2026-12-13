@@ -48,7 +48,7 @@ uv run pytest tests/integration/test_observability_signals.py::test_cancelled_re
 
 If the shell has another project's venv active, uv warns `VIRTUAL_ENV=… does not match the project environment`; prefix with `env -u VIRTUAL_ENV`.
 
-**Coverage note:** line + branch coverage of `src/fastapicommon` over unit + integration. Gate **≥ 90%** (`[tool.coverage.report] fail_under`, `.github/scripts/coverage-gate.sh`). Current: **100%** line and branch, **547 tests** (510 unit, 31 integration, 6 e2e), six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep it there and add no new pragma: test a reachable path; restructure an unreachable branch away rather than excluding it.
+**Coverage note:** line + branch coverage of `src/fastapicommon` over unit + integration. Gate **≥ 90%** (`[tool.coverage.report] fail_under`, `.github/scripts/coverage-gate.sh`). Current: **100%** line and branch, **548 tests** (510 unit, 31 integration, 7 e2e), six `pragma: no cover` lines in `src/` (an old-FastAPI import fallback that the lowest-deps job exercises, the `metricslint` `__main__` guard, a gRPC handler-arity fallback, and three OTel exporter / flush / shutdown failure handlers). Keep it there and add no new pragma: test a reachable path; restructure an unreachable branch away rather than excluding it.
 
 ## Architecture
 
