@@ -42,13 +42,14 @@ class _PropagationAuth(httpx.Auth):
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
         request_id = get_request_id()
-        correlation_id = get_correlation_id()
         if request_id:
             request.headers[REQUEST_ID_HEADER] = request_id
-        if correlation_id:
-            request.headers[CORRELATION_ID_HEADER] = correlation_id
 
         if self._forward_identity:
+            # The Python-only x-correlation-id travels with identity (trusted services) only.
+            correlation_id = get_correlation_id()
+            if correlation_id:
+                request.headers[CORRELATION_ID_HEADER] = correlation_id
             user_id = get_user_id()
             tenant_id = get_tenant_id()
             roles = get_roles()

@@ -21,7 +21,7 @@ The public surface is each subpackage's `__all__` (SemVer over it, [`VERSIONING.
 | No message-bearing text in `ForbiddenException` / problem `detail` | `detail` is client-visible; 5xx detail is dropped anyway |
 | Branch on a problem's `status` / `type` / `errorCode`, never on text | Titles and details are not contract |
 | Tier 3 metrics are `<domain>_<service>_*`, counters `_total`, histograms `_seconds` | Validated at construction |
-| gRPC: install `RequireAuthServerInterceptor` / `RequirePermissionServerInterceptor` inside the context interceptor; streams are observed like unary RPCs | Without them handlers check identity themselves; streaming timeouts and stream message sizes are not provided |
+| gRPC: install `RequireAuthServerInterceptor` / `RequirePermissionServerInterceptor` inside the context interceptor; streams are observed like unary RPCs | Without them handlers check identity themselves |
 
 ## 3. Public API by Subpackage
 

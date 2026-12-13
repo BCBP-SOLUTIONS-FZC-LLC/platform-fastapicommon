@@ -247,7 +247,10 @@ def test_init_mismatch_raises_and_custom_registry_bypasses(
     # Already initialized: the same identity is a no-op, a different one is an error naming the
     # field (gincommon ErrIdentityMismatch; OQ-9).
     init_metrics(first)
-    with pytest.raises(MetricsIdentityMismatchError, match="domain 'iam', already initialized"):
+    with pytest.raises(
+        MetricsIdentityMismatchError,
+        match=r'different identity: domain "iam", already initialized with "workflow"',
+    ):
         init_metrics(IAM)
     for other, field in (
         (MetricsOptions("other", domain="workflow", environment="dev"), "service"),

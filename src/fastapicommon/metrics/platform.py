@@ -531,11 +531,8 @@ class PlatformMetrics:
         ).inc()
         outcome = (*self._const, grpc_method, status_class, error_class)
         self.grpc_duration.labels(*outcome).observe(seconds)
-        # A negative size means "not measured" (a stream): no observation, as in Go's RecordGRPC.
-        if request_size >= 0:
-            self.grpc_request_size.labels(*outcome).observe(request_size)
-        if response_size >= 0:
-            self.grpc_response_size.labels(*outcome).observe(response_size)
+        self.grpc_request_size.labels(*outcome).observe(request_size)
+        self.grpc_response_size.labels(*outcome).observe(response_size)
         if grpc_code == "ResourceExhausted":
             self.grpc_rate_limited.labels(*self._const, grpc_method).inc()
 
@@ -587,7 +584,7 @@ def _identity_mismatch(new: MetricsIdentity, established: MetricsIdentity) -> st
         ("version", version, established.version),
     ):
         if got != want:
-            return f"{name} {got!r}, already initialized with {want!r}"
+            return f'{name} "{got}", already initialized with "{want}"'
     return None
 
 
@@ -607,7 +604,9 @@ def init_metrics(options: MetricsOptions, *, registry: CollectorRegistry | None 
             assert established is not None and _state.platform is not None
             mismatch = _identity_mismatch(identity, established)
             if mismatch is not None:
-                raise MetricsIdentityMismatchError(f"metrics: {mismatch}")
+                raise MetricsIdentityMismatchError(
+                    f"metrics: already initialized with a different identity: {mismatch}"
+                )
             if established.version == DEFAULT_VERSION and identity.version != DEFAULT_VERSION:
                 _state.platform.set_version(identity)
                 _state.identity = identity

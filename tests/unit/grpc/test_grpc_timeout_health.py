@@ -44,7 +44,7 @@ def _boom(request: bytes, context: grpc.ServicerContext) -> bytes:
 
 
 def _stream(request: bytes, context: grpc.ServicerContext) -> Iterator[bytes]:
-    time.sleep(0.3)
+    time.sleep(0.01)
     yield b"s"
 
 
@@ -170,7 +170,9 @@ async def test_aio_streams_and_zero_limit_pass_through() -> None:
     async def continue_stream(details: Any) -> Any:
         return stream_handler
 
-    assert await stream.intercept_service(continue_stream, object()) is stream_handler  # type: ignore[arg-type]
+    # Streams are limited too: the handler comes back wrapped, not unchanged.
+    wrapped = await stream.intercept_service(continue_stream, object())  # type: ignore[arg-type]
+    assert wrapped is not stream_handler and wrapped.unary_stream is not None
 
     async def nothing(details: Any) -> Any:
         return None
@@ -216,3 +218,173 @@ def test_known_methods_allow_list() -> None:
     assert grpc_method_label("/pkg.Foo/Bar") == "/pkg.Foo/Bar"
     assert grpc_method_label("/pkg.Foo/Other") == "unknown"  # well-formed but not served
     assert grpc_method_label("not a method") == "unknown"
+
+
+# ----------------------------------------------------------------------------- streaming RPCs
+
+
+def _slow_between(request: Any, context: Any) -> Iterator[bytes]:
+    yield b"first"
+    time.sleep(2)
+    yield b"late"
+
+
+def _slow_bidi(requests: Iterator[bytes], context: Any) -> Iterator[bytes]:
+    yield from requests
+    time.sleep(2)
+    yield b"late"
+
+
+def _slow_client_stream(requests: Iterator[bytes], context: Any) -> bytes:
+    list(requests)
+    time.sleep(2)
+    return b"late"
+
+
+def _quick_stream(request: Any, context: Any) -> Iterator[bytes]:
+    yield b"a"
+    yield b"b"
+
+
+def _stream_boom(request: Any, context: Any) -> Iterator[bytes]:
+    yield b"a"
+    raise RuntimeError(SECRET)
+
+
+STREAM_HANDLERS = {
+    "SlowBetween": grpc.unary_stream_rpc_method_handler(_slow_between, _ident, _ident),
+    "SlowBidi": grpc.stream_stream_rpc_method_handler(_slow_bidi, _ident, _ident),
+    "SlowClient": grpc.stream_unary_rpc_method_handler(_slow_client_stream, _ident, _ident),
+    "Quick": grpc.unary_stream_rpc_method_handler(_quick_stream, _ident, _ident),
+    "Boom": grpc.unary_stream_rpc_method_handler(_stream_boom, _ident, _ident),
+}
+
+
+@pytest.fixture
+def stream_channel() -> Iterator[grpc.Channel]:
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=6),
+        interceptors=[ContextServerInterceptor(), TimeoutServerInterceptor(0.3)],
+    )
+    server.add_generic_rpc_handlers(
+        (grpc.method_handlers_generic_handler("t.St", STREAM_HANDLERS),)
+    )
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    channel = grpc.insecure_channel(f"127.0.0.1:{port}")
+    try:
+        yield channel
+    finally:
+        channel.close()
+        server.stop(None)
+
+
+def test_sync_streams_are_limited_as_a_whole(stream_channel: grpc.Channel) -> None:
+    started = time.monotonic()
+    got: list[bytes] = []
+    with pytest.raises(grpc.RpcError) as info:
+        for message in stream_channel.unary_stream("/t.St/SlowBetween", _ident, _ident)(b"x"):
+            got.append(message)
+    assert got == [b"first"]  # what was produced before the deadline is delivered
+    assert info.value.code() is grpc.StatusCode.DEADLINE_EXCEEDED
+    assert info.value.details() == "stream deadline exceeded"
+    with pytest.raises(grpc.RpcError) as info:
+        list(stream_channel.stream_stream("/t.St/SlowBidi", _ident, _ident)(iter([b"1"])))
+    assert info.value.details() == "stream deadline exceeded"
+    with pytest.raises(grpc.RpcError) as info:
+        stream_channel.stream_unary("/t.St/SlowClient", _ident, _ident)(iter([b"1"]))
+    assert info.value.code() is grpc.StatusCode.DEADLINE_EXCEEDED
+    assert info.value.details() == "stream deadline exceeded"
+    assert time.monotonic() - started < 3
+
+
+def test_a_quick_stream_and_a_failing_stream(stream_channel: grpc.Channel) -> None:
+    assert list(stream_channel.unary_stream("/t.St/Quick", _ident, _ident)(b"x")) == [b"a", b"b"]
+    with pytest.raises(grpc.RpcError) as info:
+        list(stream_channel.unary_stream("/t.St/Boom", _ident, _ident)(b"x"))
+    assert info.value.code() is grpc.StatusCode.INTERNAL  # sanitized by the context interceptor
+    assert info.value.details() == "internal server error"
+
+
+async def _a_slow_between(request: bytes, context: Any) -> AsyncIterator[bytes]:
+    yield b"first"
+    await asyncio.sleep(2)
+    yield b"late"  # pragma: no cover
+
+
+async def _a_quick(request: bytes, context: Any) -> AsyncIterator[bytes]:
+    yield b"a"
+
+
+async def _a_slow_client(requests: Any, context: Any) -> bytes:
+    await asyncio.sleep(2)
+    return b"late"  # pragma: no cover
+
+
+async def _a_write_slow(request: bytes, context: Any) -> None:
+    await context.write(b"w")
+    await asyncio.sleep(2)
+
+
+async def _a_bidi_write(requests: Any, context: Any) -> None:
+    async for item in requests:
+        await context.write(item)
+    await asyncio.sleep(2)
+
+
+async def _a_bidi_slow(requests: Any, context: Any) -> AsyncIterator[bytes]:
+    async for item in requests:
+        yield item
+    await asyncio.sleep(2)
+    yield b"late"  # pragma: no cover
+
+
+@pytest.fixture
+async def aio_stream_channel() -> AsyncIterator[grpc.aio.Channel]:
+    handlers = {
+        "SlowBetween": grpc.unary_stream_rpc_method_handler(_a_slow_between, _ident, _ident),
+        "Quick": grpc.unary_stream_rpc_method_handler(_a_quick, _ident, _ident),
+        "SlowClient": grpc.stream_unary_rpc_method_handler(_a_slow_client, _ident, _ident),
+        "WriteSlow": grpc.unary_stream_rpc_method_handler(_a_write_slow, _ident, _ident),
+        "Bidi": grpc.stream_stream_rpc_method_handler(_a_bidi_slow, _ident, _ident),
+        "BidiWrite": grpc.stream_stream_rpc_method_handler(_a_bidi_write, _ident, _ident),
+        "SyncStream": grpc.unary_stream_rpc_method_handler(_slow_between, _ident, _ident),
+    }
+    server = grpc.aio.server(
+        interceptors=[AsyncTimeoutServerInterceptor(0.3)],
+        migration_thread_pool=futures.ThreadPoolExecutor(max_workers=4),
+    )
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.St", handlers),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+    try:
+        yield channel
+    finally:
+        await channel.close()
+        await server.stop(None)
+
+
+async def test_aio_streams_are_limited_whatever_the_handler_kind(
+    aio_stream_channel: grpc.aio.Channel,
+) -> None:
+    ch = aio_stream_channel
+    assert [m async for m in ch.unary_stream("/t.St/Quick", _ident, _ident)(b"x")] == [b"a"]
+    for name in ("SlowBetween", "WriteSlow", "SyncStream"):
+        with pytest.raises(grpc.aio.AioRpcError) as info:
+            async for _ in ch.unary_stream(f"/t.St/{name}", _ident, _ident)(b"x"):
+                pass
+        assert info.value.code() is grpc.StatusCode.DEADLINE_EXCEEDED
+        assert info.value.details() == "stream deadline exceeded"
+
+    async def one() -> AsyncIterator[bytes]:
+        yield b"1"
+
+    with pytest.raises(grpc.aio.AioRpcError) as info:
+        await ch.stream_unary("/t.St/SlowClient", _ident, _ident)(one())
+    assert info.value.details() == "stream deadline exceeded"
+    for name in ("Bidi", "BidiWrite"):
+        with pytest.raises(grpc.aio.AioRpcError) as info:
+            async for _ in ch.stream_stream(f"/t.St/{name}", _ident, _ident)(one()):
+                pass
+        assert info.value.details() == "stream deadline exceeded"

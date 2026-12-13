@@ -12,7 +12,7 @@ sequenceDiagram
     Srv ->>+ CSI: intercept_service(continuation, details)
 
     alt streaming arity
-        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>no message sizes, no timeout
+        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>message bytes summed
     else aio server, sync handler
         Note over CSI: wrapped like the threaded interceptor, runs in the migration thread pool
     else unary-unary

@@ -339,7 +339,7 @@ sequenceDiagram
     Srv ->>+ CSI: intercept_service(continuation, details)
 
     alt streaming arity
-        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>no message sizes, no timeout
+        Note over CSI: observed like unary: span, context bound for the whole stream, metrics,<br/>one grpc_request log when the stream ends (a client cancel is Canceled), sanitizing<br/>message bytes summed
     else aio server, sync handler
         Note over CSI: wrapped like the threaded interceptor, runs in the migration thread pool
     else unary-unary
@@ -367,7 +367,7 @@ sequenceDiagram
 
 **Status classification.** `_platform_grpc_code` reports the code the client receives, in Go's spelling: an explicit status (`abort`, `set_code`) as-is; an exception without one is unclassified (`INTERNAL`, counted in `platform_grpc_panics_total` and `platform_unclassified_errors_total{transport="grpc"}`); a `grpc.aio` handler cancelled by its deadline or by the client is `DeadlineExceeded` / `Canceled`, never `OK`. Spans carry `rpc.response.status_code` (canonical names) and `rpc.grpc.status_code`; Error status for any non-OK code.
 
-**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message sizes are not recorded and streams have no timeout (LLD OQ-11 resolved).
+**Auth, permission, timeout, health.** Install `RequireAuthServerInterceptor` and `RequirePermissionServerInterceptor` after (inside) the context interceptor so a rejection is counted and logged; `grpc.health.v1` `Check` / `Watch` / `List` (exact match) pass without identity. `TimeoutServerInterceptor` caps unary RPCs (cooperative: a sync handler keeps running after `DEADLINE_EXCEEDED`). **Streaming RPCs** are observed like unary ones (span, bound context for the whole stream, metrics, one `grpc_request` log when the stream ends; a client cancel is `Canceled`); stream message bytes are summed into the size histograms, as in gincommon, and `TimeoutServerInterceptor` limits the whole stream (`DEADLINE_EXCEEDED` `stream deadline exceeded`; LLD OQ-11 resolved).
 
 ---
 

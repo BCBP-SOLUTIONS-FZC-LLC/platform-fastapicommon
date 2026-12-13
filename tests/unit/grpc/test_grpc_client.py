@@ -60,7 +60,8 @@ def test_context_interceptor_sets_identity_ids_roles_on_every_arity(arity: str) 
 def test_propagation_interceptor_forwards_no_identity() -> None:
     with request_context_scope(CONTEXT):
         metadata = _run(ClientPropagationInterceptor(), "unary_unary")
-    assert metadata == {"x-request-id": "r1", "x-correlation-id": "c1"}
+    # Go sends only the request id here; x-correlation-id is Python-only and travels with identity.
+    assert metadata == {"x-request-id": "r1"}
 
 
 def test_identity_interceptor_forwards_only_identity() -> None:

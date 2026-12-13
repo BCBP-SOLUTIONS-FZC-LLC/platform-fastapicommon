@@ -111,24 +111,6 @@ def test_server_and_client_streams_see_the_context_and_are_counted(
     assert reply == b"u1:ab"
     assert _count(registry, "/t.S/ServerStream", "OK") == 1
     assert _count(registry, "/t.S/ClientStream", "OK") == 1
-    # Sizes are not measured for streams: no observation at all, not a zero one (gincommon
-    # skips a negative size).
-    for name in (
-        "platform_grpc_server_request_size_bytes",
-        "platform_grpc_server_response_size_bytes",
-    ):
-        assert (
-            registry.get_sample_value(
-                f"{name}_count",
-                {
-                    **CONST,
-                    "grpc_method": "/t.S/ServerStream",
-                    "status_class": "2xx",
-                    "error_class": "success",
-                },
-            )
-            is None
-        )
     logged = [r for r in caplog.records if "grpc_request" in r.getMessage()]
     assert len(logged) == 2  # once per stream, at its end
 
@@ -253,3 +235,107 @@ def test_a_closed_response_generator_is_recorded_as_canceled(
     assert next(stream) == b"tick"
     stream.close()
     assert _count(registry, "/t.S/Forever", "Canceled") == 1
+
+
+def _size_sum(registry: CollectorRegistry, kind: str, method: str) -> float | None:
+    return registry.get_sample_value(
+        f"platform_grpc_server_{kind}_size_bytes_sum",
+        {**CONST, "grpc_method": method, "status_class": "2xx", "error_class": "success"},
+    )
+
+
+def test_stream_message_bytes_are_summed_like_gincommons_stream_wrapper() -> None:
+    """gincommon's StreamMetricsInterceptor observes the accumulated received and sent bytes."""
+    from google.protobuf.wrappers_pb2 import BytesValue
+
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+
+    def encode(m: Any) -> bytes:
+        return bytes(m.SerializeToString())
+
+    def decode(b: bytes) -> Any:
+        return BytesValue.FromString(b)
+
+    def server_stream(request: Any, context: Any) -> Iterator[Any]:
+        yield BytesValue(value=b"x" * 10)
+        yield BytesValue(value=b"y" * 20)
+
+    def client_stream(requests: Iterator[Any], context: Any) -> Any:
+        return BytesValue(value=b"".join(r.value for r in requests))
+
+    def bidi(requests: Iterator[Any], context: Any) -> Iterator[Any]:
+        yield from requests
+
+    handlers = {
+        "SS": grpc.unary_stream_rpc_method_handler(server_stream, decode, encode),
+        "CS": grpc.stream_unary_rpc_method_handler(client_stream, decode, encode),
+        "BI": grpc.stream_stream_rpc_method_handler(bidi, decode, encode),
+    }
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=4), interceptors=[ContextServerInterceptor()]
+    )
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.Z", handlers),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    try:
+        with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
+            one = BytesValue(value=b"a" * 5)  # 7 bytes encoded
+            assert len(list(ch.unary_stream("/t.Z/SS", encode, decode)(one))) == 2
+            ch.stream_unary("/t.Z/CS", encode, decode)(iter([one, one]))
+            assert len(list(ch.stream_stream("/t.Z/BI", encode, decode)(iter([one, one])))) == 2
+    finally:
+        server.stop(None)
+    size = float(one.ByteSize())
+    assert _size_sum(registry, "request", "/t.Z/SS") == size
+    assert _size_sum(registry, "response", "/t.Z/SS") == 12.0 + 22.0  # 2 + 10, 2 + 20 bytes
+    assert _size_sum(registry, "request", "/t.Z/CS") == 2 * size
+    assert _size_sum(registry, "response", "/t.Z/CS") == 2 + 10
+    assert _size_sum(registry, "request", "/t.Z/BI") == 2 * size
+    assert _size_sum(registry, "response", "/t.Z/BI") == 2 * size
+
+
+async def test_aio_stream_message_bytes_are_summed() -> None:
+    from google.protobuf.wrappers_pb2 import BytesValue
+
+    registry = CollectorRegistry()
+    init_metrics(MetricsOptions("orders-api", domain="iam", environment="prod"), registry=registry)
+
+    def encode(m: Any) -> bytes:
+        return bytes(m.SerializeToString())
+
+    def decode(b: bytes) -> Any:
+        return BytesValue.FromString(b)
+
+    async def bidi(requests: AsyncIterator[Any], context: Any) -> AsyncIterator[Any]:
+        async for r in requests:
+            yield r
+
+    async def client_stream(requests: AsyncIterator[Any], context: Any) -> Any:
+        return BytesValue(value=b"".join([r.value async for r in requests]))
+
+    handlers = {
+        "BI": grpc.stream_stream_rpc_method_handler(bidi, decode, encode),
+        "CS": grpc.stream_unary_rpc_method_handler(client_stream, decode, encode),
+    }
+    server = grpc.aio.server(interceptors=[AsyncContextServerInterceptor()])
+    server.add_generic_rpc_handlers((grpc.method_handlers_generic_handler("t.Z", handlers),))
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    one = BytesValue(value=b"a" * 5)
+    try:
+        async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as ch:
+
+            async def two() -> AsyncIterator[Any]:
+                yield one
+                yield one
+
+            assert len([m async for m in ch.stream_stream("/t.Z/BI", encode, decode)(two())]) == 2
+            await ch.stream_unary("/t.Z/CS", encode, decode)(two())
+    finally:
+        await server.stop(None)
+    size = float(one.ByteSize())
+    assert _size_sum(registry, "request", "/t.Z/BI") == 2 * size
+    assert _size_sum(registry, "response", "/t.Z/BI") == 2 * size
+    assert _size_sum(registry, "request", "/t.Z/CS") == 2 * size
+    assert _size_sum(registry, "response", "/t.Z/CS") == 2 + 10

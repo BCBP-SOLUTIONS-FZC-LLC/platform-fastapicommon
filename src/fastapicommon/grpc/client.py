@@ -64,10 +64,12 @@ class _ClientInterceptor(
             metadata = [(k, v) for k, v in metadata if k.lower() not in carrier]
             metadata.extend(carrier.items())
             existing = {key.lower() for key, _ in metadata}
-            for key, value in (
-                (REQUEST_ID_HEADER, get_request_id()),
-                (CORRELATION_ID_HEADER, get_correlation_id()),
-            ):
+            # Go sends only the request id on the identity-free path: the Python-only
+            # x-correlation-id travels with identity (trusted channels), never to third parties.
+            ids = [(REQUEST_ID_HEADER, get_request_id())]
+            if self._identity:
+                ids.append((CORRELATION_ID_HEADER, get_correlation_id()))
+            for key, value in ids:
                 if value and key not in existing:
                     metadata.append((key, value))
         context = get_request_context_or_none()

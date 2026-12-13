@@ -293,9 +293,11 @@ class _UnaryRpc:
     server span, the bound RequestContext, the in-flight gauge, then on :meth:`finish` the
     metrics, the ``grpc_request`` log and the span status."""
 
-    def __init__(self, method: str, context: Any, stream: bool = False) -> None:
+    def __init__(self, method: str, context: Any) -> None:
         self.method = method
-        self.stream = stream  # message sizes are not measured for streams
+        #: Bytes of the messages a stream carried (Go sums them in its stream wrapper).
+        self.received = 0.0
+        self.sent = 0.0
         metadata = tuple(context.invocation_metadata() or ())
         self.span, parent = _start_server_span(method, metadata)
         # On top of the extracted context (not the current one), so inbound W3C baggage reaches
@@ -317,6 +319,17 @@ class _UnaryRpc:
         self.error: BaseException | None = None
         self.unclassified = False
         self.cancelled_code: str | None = None
+
+    def tally_in(self, items: Iterator[Any]) -> Iterator[Any]:
+        """``items`` (a request stream) passing through, its message bytes counted."""
+        for item in items:
+            self.received += proto_message_size(item)
+            yield item
+
+    async def atally_in(self, items: AsyncIterator[Any]) -> AsyncIterator[Any]:
+        async for item in items:
+            self.received += proto_message_size(item)
+            yield item
 
     def failed(self, exc: Exception, context: Any) -> None:
         self.error = exc
@@ -367,8 +380,8 @@ class _UnaryRpc:
                 self.grpc_method,
                 code,
                 duration,
-                -1.0 if self.stream else proto_message_size(request),
-                -1.0 if self.stream else proto_message_size(response),
+                self.received + proto_message_size(request),
+                self.sent + proto_message_size(response),
             )
             if panicked:
                 platform.record_grpc_panic(self.grpc_method)
@@ -400,7 +413,8 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
     exception types and stack frames, never the message (gincommon's error sanitizer
     contract). Streaming RPCs are observed like unary ones: server span, bound RequestContext
     (for the whole stream), metrics and the ``grpc_request`` log, written when the stream ends
-    (a client cancel is ``Canceled``); message sizes are not recorded for streams.
+    (a client cancel is ``Canceled``); a stream's message bytes are summed into the size
+    histograms.
     """
 
     def __init__(self, settings: PlatformSettings | None = None) -> None:
@@ -461,10 +475,10 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
         def streaming_unary(behavior: Callable[[Any, Any], Any]) -> Callable[[Any, Any], Any]:
             def run(request: Any, servicer_context: Any) -> Any:
                 context = _observable(servicer_context)
-                rpc = _UnaryRpc(method, context, stream=True)
+                rpc = _UnaryRpc(method, context)
                 response: Any = None
                 try:
-                    response = behavior(request, context)
+                    response = behavior(rpc.tally_in(request), context)
                     return response
                 except Exception as exc:
                     rpc.failed(exc, context)
@@ -480,9 +494,12 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
                 context = _observable(servicer_context)
                 # The generator body runs on the thread that iterates it, so the context binds
                 # and unbinds on one thread, and inner interceptors run with it bound.
-                rpc = _UnaryRpc(method, context, stream=True)
+                rpc = _UnaryRpc(method, context)
+                arg = rpc.tally_in(request) if handler.request_streaming else request
                 try:
-                    yield from behavior(request, context)
+                    for item in behavior(arg, context):
+                        rpc.sent += proto_message_size(item)
+                        yield item
                     # A handler that stops when its client went away ends without an exception,
                     # while grpc has not yet sent a status for a completed stream.
                     is_active = getattr(context, "is_active", None)
@@ -496,7 +513,7 @@ class ContextServerInterceptor(grpc.ServerInterceptor):  # type: ignore[misc]
                     _sanitize(method, exc, context, service)
                     raise
                 finally:
-                    rpc.finish(context, None, None)
+                    rpc.finish(context, None if handler.request_streaming else request, None)
 
             return run
 
@@ -574,9 +591,11 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
         if inspect.isasyncgenfunction(behavior):
 
             async def generator(request: Any, context: Any) -> AsyncIterator[Any]:
-                rpc = _UnaryRpc(method, context, stream=True)
+                rpc = _UnaryRpc(method, context)
+                arg = rpc.atally_in(request) if handler.request_streaming else request
                 try:
-                    async for item in behavior(request, context):
+                    async for item in behavior(arg, context):
+                        rpc.sent += proto_message_size(item)
                         yield item
                 except asyncio.CancelledError:
                     rpc.cancelled(context)
@@ -586,15 +605,16 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
                     await on_error(exc, context)
                     raise
                 finally:
-                    rpc.finish(context, None, None)
+                    rpc.finish(context, None if handler.request_streaming else request, None)
 
             return generator
 
         async def coroutine(request: Any, context: Any) -> Any:
-            rpc = _UnaryRpc(method, context, stream=not handler.unary_unary)
+            rpc = _UnaryRpc(method, context)
             response: Any = None
+            arg = rpc.atally_in(request) if handler.request_streaming else request
             try:
-                response = await behavior(request, context)
+                response = await behavior(arg, context)
                 return response
             except asyncio.CancelledError:
                 rpc.cancelled(context)
@@ -604,7 +624,7 @@ def _wrap_async(handler: grpc.RpcMethodHandler, method: str, service: str) -> gr
                 await on_error(exc, context)
                 raise
             finally:
-                rpc.finish(context, request if handler.unary_unary else None, response)
+                rpc.finish(context, None if handler.request_streaming else request, response)
 
         return coroutine
 

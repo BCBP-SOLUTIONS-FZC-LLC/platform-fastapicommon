@@ -94,7 +94,7 @@ def test_without_forward_identity_only_correlation_headers_leave() -> None:
     finally:
         otel_context.detach(token)
     assert stamped.headers[REQUEST_ID_HEADER] == "r1"
-    assert stamped.headers[CORRELATION_ID_HEADER] == "c1"
+    assert CORRELATION_ID_HEADER not in stamped.headers  # Python-only: identity mode only
     assert "traceparent" in stamped.headers
     assert "baggage" not in stamped.headers
     for header in (USER_ID_HEADER, TENANT_ID_HEADER):
