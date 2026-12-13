@@ -7,7 +7,8 @@ The Go module's layers (`internal/core`, adapters, `pkg/`) become one package un
 ```
 platform-fastapicommon/
 ├── src/fastapicommon/
-│   ├── __init__.py              # __version__ ("0.8.0", pinned by tests/unit/test_package.py), create_platform_app — imports only bootstrap
+│   ├── py.typed                 # PEP 561 marker
+│   ├── __init__.py              # __version__ ("0.9.0", pinned by tests/unit/test_package.py), create_platform_app — imports only bootstrap
 │   ├── bootstrap/app.py         # create_platform_app(app_name=None, settings=None, **fastapi_kwargs): logging → metrics → tracing,
 │   │                            #   middleware order, health + metrics routers, exception handlers, lifespan wrapping (flush_tracing on exit, when tracing is on)
 │   ├── config/settings.py       # PlatformSettings (pydantic-settings; .env + environment)
@@ -29,7 +30,7 @@ platform-fastapicommon/
 │   │   ├── errors.py            # PlatformException (= BusinessException) + one subclass per platform type
 │   │   ├── handlers.py          # register_exception_handlers, problem_response, unclassified logging
 │   │   └── middleware.py        # UnhandledErrorMiddleware: answers the 500 itself, never re-raises to the server
-│   ├── problem/{core,validation}.py  # RFC 9457 model, ProblemType registry (15 platform types), build_problem,
+│   ├── problem/{core,validation,strict,openapi}.py  # RFC 9457 model, ProblemType registry (15 platform types), build_problem,
 │   │                            #   resolve_trace_id, problem_from_response / parse_problem, field_path
 │   ├── logging/
 │   │   ├── config.py            # configure_logging: Zap JSON / console renderers, LOG_LEVEL / LOG_SAMPLING / LOG_FILE, caller +
@@ -41,18 +42,19 @@ platform-fastapicommon/
 │   │   ├── platform.py          # PlatformMetrics (collectors from registry entries), init_metrics, label helpers, http_route_label
 │   │   ├── middleware.py        # PrometheusMiddleware (records at request end; body bytes sent; "rate limited" log)
 │   │   ├── api.py               # new_counter / gauge / histogram (Tier 3), new_shared_* (Tier 1/2), register_labeled
-│   │   ├── router.py · compliance.py · references.py · inventory.py · lint.py   # /metrics; validate(); refs; inventory; CLI
+│   │   ├── router.py · push.py · compliance.py · references.py · inventory.py · lint.py   # /metrics; push_metrics; validate(); refs; inventory; CLI
 │   ├── telemetry/tracing.py     # TracingConfig, delegating provider, ensure / init / flush / shutdown, tracer helpers
 │   ├── grpc/{server,client,authz,timeout,health}.py  # context / auth / permission / timeout interceptors, client interceptors, health + known methods (grpc extra)
 │   ├── health/router.py         # /health, /live, /ready (create_health_router(readiness_checks=...))
-│   ├── propagation/client.py    # create_platform_http_client (httpx.Auth hook stamping ids, identity, traceparent)
+│   ├── propagation/client.py    # create_platform_http_client (httpx.Auth hook stamping ids, identity, traceparent; a request hook strips identity on cross-origin redirects)
 │   ├── _errors.py               # exception type names, error chain, frames, type-only span event, emit_unclassified
 │   └── _scope.py                # per-request scope keys (ABORTED, PANICKED, CLIENT_IP), 499, request_outcome()
 ├── examples/fastapi_service · grpc_service   # reference services (the image runs fastapi_service)
 ├── tests/unit/<subpackage>/ · integration/ · e2e/   # conftest.py isolates metrics and tracing per test
 ├── docs/{lld,architecture,observability,adr}/ · problem-details.md · MigrationGuide.md
 ├── docker/ · docker-compose.yml # local observability stack; vendored Prometheus rules
-├── .github/{workflows,scripts}/ # gincommon's CI/CD, translated to Python
+├── config/                      # dependency-check-suppressions.xml (OWASP Dependency-Check)
+├── .github/{workflows,scripts}/ # gincommon's CI/CD, translated to Python (validate-test / -quality / -dependencies, ci, release)
 └── .claude/                     # this reference set
 ```
 
@@ -61,13 +63,14 @@ platform-fastapicommon/
 | Package | May import (internal) |
 |---|---|
 | `context`, `config`, `problem`, `health`, `_scope` | nothing |
-| `auth`, `rbac` | `context`, `exceptions`, `logging` |
+| `auth` | `context`, `exceptions`, `logging` |
+| `rbac` | `context`, `exceptions`, `logging` |
 | `metrics` | `_scope`, `config`, `logging` |
 | `logging` | `auth`, `context` (+ `metrics`, `middleware` lazily) |
 | `exceptions` | `_errors`, `_scope`, `context`, `logging`, `problem` (+ `metrics`, `middleware` lazily) |
 | `middleware` | `_errors`, `_scope`, `auth`, `context`, `exceptions`, `logging`, `metrics`, `problem` |
 | `telemetry` | `_errors`, `logging` (+ `middleware` lazily) |
-| `grpc` | `_errors`, `auth`, `config`, `context`, `logging`, `metrics` |
+| `grpc` | `_errors`, `auth`, `config`, `context`, `logging`, `metrics`, `rbac` |
 | `propagation` | `auth`, `context` |
 | `bootstrap` | the composition layer |
 

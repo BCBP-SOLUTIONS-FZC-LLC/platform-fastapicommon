@@ -74,13 +74,18 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 | Rendering | `register_exception_handlers`, `problem_response`, `UnhandledErrorMiddleware`, `build_problem`, `Problem`, `FieldError` | Every error is `application/problem+json`; a 5xx never carries detail |
 | Extension members | `PlatformException.with_extension(name, value)` / `with_extensions(mapping)` (or `extensions=`), `problem_response(..., extensions=)`, `build_problem(..., extensions=)`, `valid_extension_name` | RFC 9457 §3.2 members such as `record_version`, after the standard ones, sorted by name; a standard-member name is dropped; an `internal-error` sends none |
 | Correlation | `resolve_trace_id`, `trace_id_from_traceparent`, `sanitized_request_id`, `new_trace_id` | `traceparent` → `x-request-id` → span → generated (platform-pgcommon-py's order) |
+| Request bodies | `StrictModel` (a base model with `extra="forbid"`: unknown fields are `is not a known field`, sorted, at most 20) | gincommon's `StrictShouldBindJSON` |
+| OpenAPI | `openapi_components()`, `standard_responses()`, `problem_responses()`, `add_problem_openapi(app)` | The shared `ProblemDetails` / `ValidationError` schemas and the eight standard error responses for FastAPI's document |
 | Clients | `problem_from_response(resp)`, `parse_problem(body)`, `is_problem_content_type`, `Problem.extensions`, `Problem.extension(name, typ)` | Parse problems (unrecognised members kept as extensions); branch on `status` / `type` / `errorCode`, never on text |
 
 ### `fastapicommon.grpc` — gRPC services (`grpc` extra)
 
 | Group | Symbols | Purpose |
 |---|---|---|
-| Servers | `ContextServerInterceptor(settings=None)`, `AsyncContextServerInterceptor(settings=None)` | Span, validated context, `platform_grpc_*` metrics, `grpc_request`, exception sanitizing; `settings` initialises metrics for a gRPC-only service |
+| Servers | `ContextServerInterceptor(settings=None)`, `AsyncContextServerInterceptor(settings=None)` | Span, validated context, `platform_grpc_*` metrics, `grpc_request`, exception sanitizing (every call arity, streams included); `settings` initialises metrics for a gRPC-only service |
+| Auth / policy | `RequireAuthServerInterceptor()`, `RequirePermissionServerInterceptor(action, resource, authorizer)` (+ `Async…` twins) | Install inside the context interceptor; `UNAUTHENTICATED` / `PERMISSION_DENIED`; health RPCs exempt |
+| Time limit | `TimeoutServerInterceptor(seconds, max_concurrent=64)` / `AsyncTimeoutServerInterceptor` | Unary and whole-stream limit; sync handlers run on a bounded pool (`RESOURCE_EXHAUSTED` when full); health RPCs never limited |
+| Health / methods | `register_health(server)`, `register_known_methods(*services)` | `grpc.health.v1` and the `grpc_method` allow-list |
 | Client | `ClientPropagationInterceptor()`, `ClientIdentityInterceptor()`, `ContextClientInterceptor()` (both) | Outbound trace context, ids and identity on every call arity |
 
 ### `fastapicommon.telemetry` / `fastapicommon.logging` / `fastapicommon.propagation`
@@ -96,7 +101,7 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 
 | Symbol / command | Purpose |
 |---|---|
-| `PrometheusMiddleware`, `metrics_router`, `push_metrics(PushConfig(url, job, grouping))`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
+| `PrometheusMiddleware`, `metrics_router`, `push_metrics(PushConfig(url, job, grouping))`, `MetricsIdentityMismatchError`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
 | `new_shared_counter / gauge / histogram(name)` | Tier 1/2 metrics from their registry entry |
 | `new_counter / gauge / histogram(name, documentation, labelnames)` | Tier 3 (`<domain>_<service>_*`), validated at construction |
 | `register_labeled(collector)` | Identity labels on a third-party collector |
@@ -155,7 +160,7 @@ platform-fastapicommon/
 │   ├── rbac/                           # RequireRole / RequireAnyRole / RequireAllRoles, RequirePermission (permission.py)
 │   ├── middleware/                     # Tracing, Context (trusted proxies), Logging, Timeout — pure ASGI
 │   ├── exceptions/                     # PlatformException hierarchy, RFC 9457 handlers, UnhandledErrorMiddleware
-│   ├── problem/                        # RFC 9457 model, type registry, builder, trace-id resolution, client parsing
+│   ├── problem/                        # RFC 9457 model, type registry, builder, trace-id resolution, client parsing, StrictModel, shared OpenAPI components
 │   ├── logging/                        # Zap-layout structlog config, sanitisation, audit entries
 │   ├── metrics/                        # registry.json (VENDORED from gincommon), platform_* collectors, Prometheus middleware,
 │   │                                   #   Tier 1/2/3 constructors, compliance validator, metricslint CLI
@@ -163,6 +168,7 @@ platform-fastapicommon/
 │   ├── grpc/                           # Context(Async)ServerInterceptor, auth / permission / timeout interceptors, health, client interceptors (grpc extra)
 │   ├── health/                         # /health, /live, /ready
 │   ├── propagation/                    # create_platform_http_client (httpx)
+│   ├── py.typed                        # PEP 561 marker (the package is typed)
 │   └── _errors.py · _scope.py          # internal: exception types / frames, per-request outcome flags
 ├── examples/
 │   ├── fastapi_service/                # reference HTTP service (the image CI smoke-tests)
@@ -174,7 +180,8 @@ platform-fastapicommon/
 │   ├── adr/                            # ADR-001 logging · 002 tracing · 003 metrics · 004 context propagation
 │   └── problem-details.md · MigrationGuide.md
 ├── docker/                             # local otel-collector, Tempo, Prometheus (+ vendored rules), Loki, Promtail, Grafana config
-├── .github/                            # workflows (ported from gincommon) + scripts
+├── config/                             # dependency-check-suppressions.xml (OWASP Dependency-Check; reason, owner, expiry)
+├── .github/                            # workflows (ported from gincommon, incl. validate-dependencies) + scripts
 ├── .claude/                            # Claude Code context: CLAUDE.md + reference set, settings.json
 ├── .githooks/pre-commit                # lock-check + format-check + lint + registry/inventory drift, then .pre-commit-config.yaml
 ├── .githooks/pre-push                  # make scan (CI's image CVE gate); SKIP_TRIVY=1 or --no-verify to skip
@@ -188,10 +195,11 @@ platform-fastapicommon/
 |---|---|
 | `context`, `config`, `problem`, `health`, `_scope` | Nothing internal |
 | `auth` | `context`, `exceptions`, `logging` |
+| `rbac` | `context`, `exceptions`, `logging` |
 | `metrics` | `_scope`, `config`, `logging` |
 | `middleware` | `auth`, `context`, `exceptions`, `logging`, `metrics`, `problem`, `_errors`, `_scope` |
 | `exceptions` | `context`, `logging`, `problem`, `_errors`, `_scope` (+ `metrics`, `middleware` lazily) |
-| `grpc` | `auth`, `config`, `context`, `logging`, `metrics`, `_errors` |
+| `grpc` | `auth`, `config`, `context`, `logging`, `metrics`, `rbac`, `_errors` |
 | `bootstrap` | The composition layer; the only module `fastapicommon/__init__.py` imports, so `import fastapicommon` never imports `grpc` |
 
 Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.md#module-dependency-graph).
@@ -200,10 +208,10 @@ Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.m
 
 | Concern | Technology | Notes |
 |---|---|---|
-| **HTTP framework** | FastAPI `≥ 0.115.10` / Starlette `≥ 0.46` (tested 0.143 / 1.8) | Pure-ASGI middleware; `TRUSTED_PROXIES` for services behind a proxy; FastAPI's own OpenTelemetry (≥ 0.143) turned off |
-| **gRPC** | `grpcio ≥ 1.62` (`grpc` extra; tested 1.84) | Threaded and `grpc.aio` interceptors of the library's own (no OpenTelemetry gRPC instrumentation on the server) |
+| **HTTP framework** | FastAPI `≥ 0.115.10` / Starlette `≥ 0.46` (tested 0.168 / 1.10) | Pure-ASGI middleware; `TRUSTED_PROXIES` for services behind a proxy; FastAPI's own OpenTelemetry (≥ 0.143) turned off |
+| **gRPC** | `grpcio ≥ 1.62` (`grpc` extra, with `grpcio-health-checking`; tested 1.86) | Threaded and `grpc.aio` interceptors of the library's own (no OpenTelemetry gRPC instrumentation on the server) |
 | **Metrics** | `prometheus-client ≥ 0.20` | `REGISTRY` unless an isolated registry is passed; `_created` timestamp samples dropped (Go emits none) |
-| **Tracing** | OpenTelemetry `≥ 1.28` (tested 1.45), OTLP/gRPC exporter | One delegating global provider (inner SDK provider swapped); in-process fallback when the exporter cannot be created |
+| **Tracing** | OpenTelemetry `≥ 1.28` (tested 1.46), OTLP/gRPC exporter | One delegating global provider (inner SDK provider swapped); in-process fallback when the exporter cannot be created |
 | **Logging** | `structlog ≥ 24.1` through the stdlib root logger | Zap's JSON layout on stderr, console layout in dev / local; sampling off unless `LOG_SAMPLING=true` |
 | **Registry** | Vendored `registry.json` | 136 entries: 26 `approved`, 52 `proposed`, 1 `deprecated`, 57 `removed` (legacy names kept so the lint can name their replacement) |
 
@@ -369,7 +377,7 @@ The role dependencies check the **validated** roles (empty when the identity was
 | Third parties (outside the trust boundary) | a plain `httpx` client + `inject_trace_context(headers)` if you want the trace | plain channel | only what you add |
 | No request (jobs, consumers) | `inject_trace_context(headers)` | — | `traceparent` (+ baggage when enabled) |
 
-`create_platform_http_client()` forwards identity to **any** host it is given by default (LLD OQ-6) — use it only for internal platform services, and pass `forward_identity=False` (gincommon `PropagateHeaders`: `traceparent`, `x-request-id` only, no identity, no baggage) for anything else. On gRPC, `ClientPropagationInterceptor` is the identity-free counterpart.
+`create_platform_http_client()` forwards identity to **any** host it is given by default (LLD OQ-6; a redirect to another origin is stripped) — use it only for internal platform services, and pass `forward_identity=False` (gincommon `PropagateHeaders`: `traceparent`, `x-request-id` only, no identity, no baggage) for anything else. On gRPC, `ClientPropagationInterceptor` is the identity-free counterpart.
 
 ```python
 from fastapicommon.propagation import create_platform_http_client
@@ -676,7 +684,7 @@ Boolean values are case-insensitive (`true`/`1`/`yes`, `false`/`0`/`no`); anythi
 | **No global auth** | Every route is anonymous unless it declares `Depends(require_authenticated_user)` or a role dependency; health and `/metrics` routes never should |
 | **Authorization** | The role dependencies check only the validated roles; tenant-scoped policy is the service's |
 | **Client IP** | The socket peer unless `TRUSTED_PROXIES` lists the proxy in front of the service |
-| **Outbound identity** | `create_platform_http_client()` forwards identity to any host by default — internal platform services only, or pass `forward_identity=False` (LLD OQ-6) |
+| **Outbound identity** | `create_platform_http_client()` forwards identity to any host by default (not on a cross-origin redirect hop) — internal platform services only, or pass `forward_identity=False` (LLD OQ-6) |
 | **Log injection and redaction** | The library's own entries strip control characters, cap values at 256 bytes and redact sensitive keys (`*_key`, `password`, `token`, ...); fields a service logs itself are not sanitized |
 | **Error leakage** | No exception message reaches a client, a log or a span — types and code locations only; 5xx problems carry no detail; `tenantId` only from verified identity, never on a 401 |
 | **Trace sampling abuse** | `ParentBased`; on edge services set `OTEL_TRACES_IGNORE_REMOTE_PARENT_SAMPLED=true` |
@@ -744,7 +752,7 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 `release.yml` runs the same job graph as platform-gincommon's (via platform-eventcommon's Python port):
 
 1. **Verify.** Tag, `pyproject.toml` version, dated CHANGELOG section, dispatch ref, which floating image tags may move.
-2. **Gates.** The `ci.yml` gates at the tag — tests (incl. lowest-deps and the Python matrix), quality, Hadolint, Trivy, smoke, interop — plus a **blocking** `api-compat`.
+2. **Gates.** The `ci.yml` gates at the tag — tests (incl. lowest-deps and the Python matrix), quality, the OWASP dependency scan, Hadolint, Trivy, smoke, interop — plus a **blocking** `api-compat`.
 3. **Dist.** Wheel + sdist built once, reproducibly, with `SHA256SUMS`.
 4. **Push.** The example image, only when its content fingerprint matches the image Trivy and smoke judged (checked before and after the push); Cosign signature, SBOM, SLSA provenance.
 5. **PyPI, then GitHub Release.** The same files go to PyPI (Trusted Publishing) and the GitHub Release (CHANGELOG notes, Cosign-signed `SHA256SUMS`). PyPI comes after the image push because a PyPI version can never be re-uploaded.
@@ -755,16 +763,17 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 
 ## CI
 
-Six workflow files, ported from platform-gincommon; shell logic lives in `.github/scripts/` (shellcheck-clean); every third-party action is pinned to a full commit SHA.
+Seven workflow files, ported from platform-gincommon; shell logic lives in `.github/scripts/` (shellcheck-clean); every third-party action is pinned to a full commit SHA.
 
-- **`ci.yml`** — orchestrator (push / PR to `main`): `detect changes` (documentation-only changes skip the build and test jobs, which still report) → `validate-test` ∥ `validate-quality` ∥ `build-image` (Hadolint, `.dockerignore` check, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix fails; SARIF; CycloneDX SBOM) and `smoke` (image ≤ 170 MB uncompressed, startup failure on an invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, pip absent, then `tests/e2e` against the image) → `interop` (platform-interop-tests) → `pr-summary` (one updated PR comment) → `push` (main only: image to GHCR, Cosign sign + verify).
+- **`ci.yml`** — orchestrator (push / PR to `main`): `detect changes` (documentation-only changes skip the build and test jobs, which still report) → `validate-test` ∥ `validate-quality` ∥ `validate-dependencies` ∥ `build-image` (Hadolint, `.dockerignore` check, cached amd64 build) ∥ `api-compat` (informational) → `trivy` (CRITICAL / HIGH / UNKNOWN with a fix fails; SARIF; CycloneDX SBOM) and `smoke` (image ≤ 170 MB uncompressed, startup failure on an invalid identity, `/health`, `platform_*` metrics, RFC 9457 not-found, non-root, pip absent, then `tests/e2e` against the image) → `interop` (platform-interop-tests) → `pr-summary` (one updated PR comment) → `push` (main only: image to GHCR, Cosign sign + verify).
 - **`validate-test.yml`** (reusable) — unit + integration with coverage on 3.12, the coverage gate (**≥ 90%**), the same suites on 3.13 / 3.14 / 3.15, and `lowest direct dependencies` (every runtime dependency at its floor).
 - **`validate-quality.yml`** (reusable) — lock check, `uv pip check`, HTML-entity guard on workflows, ruff format + black, ruff, mypy `--strict`, `make metrics-lint`, **gincommon parity** (at `GINCOMMON_REF`), diagram sync, CI script tests, pip-audit, digest-pinned `FROM` lines, `make build`.
+- **`validate-dependencies.yml`** (reusable, `Validate / Dependencies / dependency-scan`) — OWASP Dependency-Check on the locked runtime dependencies (the Dockerfile's `uv export`, installed into a throwaway venv), blocking at CVSS 7; suppressions only in `config/dependency-check-suppressions.xml` (reason, owner, expiry). It gates the image `push` and the release (`release.yml`'s `push`), and is skipped with a notice on pull requests that have no `NVD_API_KEY` (Dependabot, forks); the NVD cache is restored on PRs and saved only on `main` and releases.
 - **`docs.yml`** — diagram sync on documentation-only changes.
 - **`changelog-check.yml`** — PRs touching `src/`, `pyproject.toml`, `uv.lock`, `build-constraints.txt` or the `Dockerfile` must update `CHANGELOG.md` (Dependabot exempt).
 - **`release.yml`** (`v*` tags or manual) — see [Cutting a release](#cutting-a-release).
 
-**Required repository secrets:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases); `NVD_API_KEY` — for the OWASP Dependency-Check job (`validate-dependencies.yml`), which fails without it.
+**Required repository secrets:** `CI_REPO_READ_TOKEN` — read access to platform-gincommon for the parity check (required on `main` and for releases); `NVD_API_KEY` — for the OWASP Dependency-Check job (`validate-dependencies.yml`): without it the scan is skipped (with a notice) on pull requests and fails on `main` and release runs, by design.
 
 ---
 

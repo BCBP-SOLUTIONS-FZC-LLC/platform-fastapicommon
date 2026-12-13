@@ -42,7 +42,7 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
 | `0.9.x` | **Current** (from `v0.9.0`, 2026-12-13) | `platform-fastapicommon==0.9.0` | Active |
-| `0.8.x` | Superseded | `==0.9.0` | No further releases; upgrade to `0.9.x` (see § Recorded exceptions) |
+| `0.8.x` | Superseded | `==0.8.0` | No further releases; upgrade to `0.9.x` (see § Recorded exceptions) |
 | `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.9.x` (additive) |
 | `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.9.x` (additive) |
 | `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.9.x` (additive) |

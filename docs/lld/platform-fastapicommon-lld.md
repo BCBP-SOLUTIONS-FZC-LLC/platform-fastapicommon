@@ -171,7 +171,9 @@ platform-fastapicommon/
 │   │   ├── headers.py                     # header-name constants (x-user-id, ..., traceparent)
 │   │   ├── validation.py                  # normalize_header_value, normalize_request_id, parse_roles, resolve_ids (ported from gincommon domain/validation.go)
 │   │   └── dependencies.py                # get_current_user, require_authenticated_user
-│   ├── rbac/dependencies.py               # RequireRole, RequireAnyRole, RequireAllRoles
+│   ├── rbac/
+│   │   ├── dependencies.py                # RequireRole, RequireAnyRole, RequireAllRoles (401 without a verified user, 403 without the role)
+│   │   └── permission.py                  # Authorizer protocol, AccessDenied, RequirePermission (sync policies run on a worker thread)
 │   ├── middleware/
 │   │   ├── context.py                     # ContextMiddleware (pure ASGI), client_ip (Gin ClientIP)
 │   │   ├── tracing.py                     # TracingMiddleware (pure ASGI): server span, METHOD route, aborted / panic marking
@@ -181,7 +183,7 @@ platform-fastapicommon/
 │   │   ├── errors.py                      # PlatformException (BusinessException) + subclasses per platform type
 │   │   ├── handlers.py                    # problem_response, register_exception_handlers, log_unclassified
 │   │   └── middleware.py                  # UnhandledErrorMiddleware
-│   ├── problem/{core,validation}.py       # RFC 9457 model, ProblemType registry, build_problem, trace-id resolution, client parsing
+│   ├── problem/{core,validation,strict,openapi}.py  # RFC 9457 model, ProblemType registry, build_problem, trace-id resolution, client parsing; StrictModel; shared OpenAPI components
 │   ├── logging/
 │   │   ├── config.py                      # configure_logging: Zap JSON / console renderers, LOG_LEVEL/LOG_SAMPLING/LOG_FILE, caller + stacktrace
 │   │   ├── logger.py                      # get_logger
@@ -193,20 +195,23 @@ platform-fastapicommon/
 │   │   ├── platform.py                    # PlatformMetrics collectors, init_metrics, label helpers, http_route_label
 │   │   ├── middleware.py                  # PrometheusMiddleware (pure ASGI), rate-limited "rate limited" log
 │   │   ├── api.py                         # new_counter/gauge/histogram (Tier 3), new_shared_* (Tier 1/2), register_labeled
-│   │   ├── router.py                      # metrics_router (/metrics)
+│   │   ├── router.py                      # metrics_router (/metrics; a scrape failure logs the exception type only)
+│   │   ├── push.py                        # push_metrics / PushConfig (Pushgateway, gincommon PushMetrics)
 │   │   ├── compliance.py                  # validate(): registry compliance of a scrape (gincommon obsregistry.Validate)
 │   │   ├── references.py / inventory.py   # rule/dashboard reference check, Markdown inventory
 │   │   └── lint.py                        # fastapicommon-metricslint CLI (check / refs / registry / inventory)
 │   ├── telemetry/tracing.py               # TracingConfig, delegating provider, init/ensure/flush/shutdown, tracer helpers
-│   ├── grpc/{server,client}.py            # Context(Async)ServerInterceptor, ContextClientInterceptor
+│   ├── grpc/{server,client,authz,timeout,health}.py  # Context(Async)ServerInterceptor (every arity); Client{Propagation,Identity}/ContextClientInterceptor; RequireAuth / RequirePermission interceptors; Timeout interceptors (bounded pool); register_health, register_known_methods
 │   ├── health/router.py                   # /health, /live, /ready
-│   ├── propagation/client.py              # create_platform_http_client (httpx.Auth hook)
+│   ├── propagation/client.py              # create_platform_http_client (httpx.Auth hook + a request hook that strips identity on cross-origin redirects)
+│   ├── py.typed                           # PEP 561 marker
 │   ├── _errors.py                         # exception type names, error chain, stack frames, type-only span event, emit_unclassified
 │   └── _scope.py                          # per-request ASGI scope flags (ABORTED, PANICKED) + request_outcome()
 ├── examples/{fastapi_service,grpc_service}/  # the example service the image runs; gRPC example
 ├── docs/{adr,architecture,lld,observability}/ + problem-details.md, MigrationGuide.md
 ├── docker/                                # local collector / Tempo / Loki / Promtail / Prometheus (+ vendored rules) / Grafana config
-├── .github/{workflows,scripts}/           # ported gincommon CI/CD (validate-*, ci, release, docs, changelog-check)
+├── config/dependency-check-suppressions.xml  # OWASP Dependency-Check suppressions (reason, owner, expiry)
+├── .github/{workflows,scripts}/           # ported gincommon CI/CD (validate-test / -quality / -dependencies, ci, release, docs, changelog-check; dependency-check.sh)
 ├── .claude/                               # Claude Code context: CLAUDE.md + architecture / api-reference / request-flows / wire-contracts / operations, settings.json
 ├── README.md · ARCHITECTURE.md · CHANGELOG.md · CONTRIBUTING.md · SECURITY.md · VERSIONING.md   # structure of platform-gincommon's
 └── tests/{unit,integration,e2e}/          # unit/ mirrors src/ (one directory per subpackage)
@@ -216,16 +221,16 @@ platform-fastapicommon/
 
 | Package | Floor (`pyproject.toml`) | Locked (`uv.lock`, tested) | Notes |
 |---|---|---|---|
-| `fastapi` | `>=0.115.10` | 0.165.0 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
+| `fastapi` | `>=0.115.10` | 0.168.0 | ≥ 0.143 instruments itself with OpenTelemetry by default; `create_platform_app` turns that off (`FASTAPI_NATIVE_TELEMETRY_OFF`, §5.4.1) |
 | `starlette` | `>=0.46` | 1.10.0 | below 0.46 a post-start exception reaches handlers wrapped in an `ExceptionGroup` |
-| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.4 / 2.16.3 | |
+| `pydantic` / `pydantic-settings` | `>=2.6` / `>=2.2` | 2.14.4 / 2.16.4 | |
 | `structlog` | `>=24.1` | 26.1.0 | only public API is used (no `structlog._frames`) |
 | `prometheus-client` | `>=0.20` | 0.26.0 | |
-| `httpx` | `>=0.27` | 0.28.1 | outbound propagation client |
-| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.45.2 | the OTLP exporter pulls `grpcio` in |
-| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.66b2 | below 0.49b0 imports `pkg_resources` |
-| extra `grpc`: `grpcio` | `>=1.62` | 1.86.0 | `fastapicommon.grpc` needs it; never imported by the top-level package |
-| extra `examples`: `uvicorn` | `>=0.29` | 0.54.0 | plain uvicorn (not `[standard]`) for the image; the dev group keeps `[standard]` for `make run` |
+| `httpx` | `>=0.27` | 0.29.0 | outbound propagation client |
+| `opentelemetry-api` / `-sdk` / `-exporter-otlp-proto-grpc` | `>=1.28` | 1.46.1 | the OTLP exporter pulls `grpcio` in |
+| `opentelemetry-instrumentation-grpc` | `>=0.49b0` | 0.67b1 | below 0.49b0 imports `pkg_resources` |
+| extra `grpc`: `grpcio`, `grpcio-health-checking` | `>=1.62`, `>=1.62` | 1.86.0, 1.86.0 | `fastapicommon.grpc` needs them (`register_health` uses the health servicer); never imported by the top-level package |
+| extra `examples`: `uvicorn` | `>=0.29` | 0.56.0 | plain uvicorn (not `[standard]`) for the image; the dev group keeps `[standard]` for `make run` |
 
 The `lowest-deps` CI job installs every runtime dependency at its floor and runs unit + integration. The build backend is pinned with hashes in `build-constraints.txt`.
 
@@ -243,7 +248,7 @@ Observed import graph between subpackages (no import-linter contract is configur
 | `exceptions` | `_errors`, `_scope`, `context`, `logging`, `problem` (+ `metrics`, `middleware` lazily) |
 | `middleware` | `_errors`, `_scope`, `auth`, `context`, `exceptions`, `logging`, `metrics`, `problem` |
 | `telemetry` | `_errors`, `logging` (+ `middleware` lazily, for `setup_tracing`) |
-| `grpc` | `_errors`, `auth`, `config`, `context`, `logging`, `metrics` |
+| `grpc` | `_errors`, `auth`, `config`, `context`, `logging`, `metrics`, `rbac` |
 | `propagation` | `auth`, `context` |
 | `bootstrap` | `config`, `exceptions`, `health`, `logging`, `metrics`, `middleware`, `telemetry` |
 | `_errors` | `context`, `logging` (+ `metrics` lazily) |
@@ -399,7 +404,8 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 | A-2 | `require_authenticated_user() -> CurrentUser` | dependency; a rejected identity → 401 with gincommon's detail (`Ambiguous x-user-id header.`, `Ambiguous x-tenant-id header.`, `Invalid tenant roles.`); no `user_id` → 401 `Missing or invalid authentication headers.`; each after warn `auth: request rejected` |
 | A-3 | `normalize_header_value(raw)` · `normalize_request_id(raw)` · `parse_roles(header)`; in `fastapicommon.auth.validation` only (not in `fastapicommon.auth.__all__`): `parse_roles_strict(header)` (`InvalidRolesError`) · `resolve_identity(user_ids, tenant_ids, role_values) -> IdentityResolution` | validation rules RC-2 … RC-4 (ported from gincommon `domain/validation.go`); `resolve_identity` is the one rule both transports apply. Re-exporting the strict helpers is a MINOR addition if a consumer needs them |
 | A-4 | header constants (§4.2), `MAX_*` limits | |
-| A-5 | `RequireRole(role)` · `RequireAnyRole(*roles)` · `RequireAllRoles(*roles)` | dependencies over the validated roles; denial → warn `authz: access denied` + `ForbiddenException` (403) |
+| A-6 | `RequirePermission(action, resource, authorizer)` · `Authorizer` (protocol: `authorize(context, action, resource)`, sync or async) · `AccessDenied` | dependency: 401 for an anonymous or rejected identity (the policy is never asked), 403 `The identity is not allowed to perform this operation.` on `AccessDenied`, a detail-less 500 on any other failure or a missing context; a sync policy runs on a worker thread |
+| A-5 | `RequireRole(role)` · `RequireAnyRole(*roles)` · `RequireAllRoles(*roles)` | dependencies over the validated roles; denial → warn `authz: access denied` + `ForbiddenException` (403); 401 (and `auth: request rejected`) for a request with no verified `x-user-id`, even one carrying roles |
 
 #### `fastapicommon.middleware`
 
@@ -424,6 +430,7 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 | P-3 | `build_problem(t, *, base, detail, error_code, instance, trace_id, tenant_id, validation_errors, timestamp, extensions)` · `valid_extension_name(name)` | internal-error never carries detail / validation errors / extensions; extensions after the standard members, sorted, invalid names dropped |
 | P-4 | `resolve_trace_id(traceparent, request_id, span_trace_id)` · `trace_id_from_traceparent` · `sanitized_request_id` · `new_trace_id` · `utc_timestamp` | gincommon / pgcommon-py order and vectors |
 | P-5 | `parse_problem(body)` · `problem_from_response(response)` · `is_problem_content_type(ct)` · `Problem.extensions` · `Problem.extension(name, typ, default=None)` | client-side decoding; unrecognised members kept in `extensions`, decoded strictly into `typ` |
+| P-6 | `StrictModel` · `openapi_components()` · `standard_responses()` · `problem_responses()` · `add_problem_openapi(app)` | `extra="forbid"` bodies (`is not a known field`); the shared `ProblemDetails` / `ValidationError` schemas and eight standard responses (gincommon `OpenAPIComponents` / `StandardResponses`) |
 
 #### `fastapicommon.logging`
 
@@ -444,6 +451,7 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 | X-6 | `register_labeled(collector, registry=None)` | identity labels on a third-party collector |
 | X-7 | `ObservabilityRegistry` · `default_registry()` · `PlatformMetrics` · `http_method_label(method)` | registry model, collectors |
 | X-8 | `fastapicommon.metrics.compliance.validate(...)`, CLI `fastapicommon-metricslint {check, refs, registry, inventory}` | gincommon `obsregistry.Validate` / `metricslint` ports |
+| X-9 | `push_metrics(PushConfig(url, job, grouping, timeout))` · `MetricsIdentityMismatchError` | Pushgateway push (empty URL no-op, replaces the group); the startup error for a different identity in one process |
 
 #### `fastapicommon.telemetry`
 
@@ -455,15 +463,20 @@ Key vocabularies (same as gincommon): `domain` ∈ `iam`, `workflow`, `billing`,
 | T-4 | `new_tracer(scope)` · `noop_tracer()` · `span_trace_id(ctx=None)` · `record_span_error(error, description, ctx=None)` · `inject_trace_context(headers, ctx=None)` · `extract_trace_context(carrier)` | gincommon `NewTracer` … `InjectTraceContext`; `record_span_error` records the **type only** (deliberate difference) |
 | T-5 | `setup_tracing(app, service_name, exporter=None, config=None)` · `active_tracing_config()` · `UNKNOWN_SERVICE_NAME` | for apps built without `create_platform_app` |
 | T-6 | `instrument_grpc_server()` · `instrument_grpc_client()` | OTel's generic gRPC instrumentation (server: not needed with the context interceptors, would nest spans) |
+| T-7 | `start_span(name, *, scope, kind, links, attributes)` · `SpanRef` · `span_ref_from_context()` · `set_span_attribute(key, value)` · `SpanKind` | gincommon `StartSpan` / `SpanRef` / `SetSpanAttribute`: the exception type only is recorded, cancellation is not an error |
 
 #### `fastapicommon.grpc` / `fastapicommon.propagation` / `fastapicommon.health`
 
 | # | Signature | Behaviour |
 |---|---|---|
-| R-1 | `ContextServerInterceptor(settings=None)` | threaded server: span, context, metrics, `grpc_request` and exception sanitizing for every arity (streams: no sizes, log when the stream ends); `settings` initialises metrics |
+| R-1 | `ContextServerInterceptor(settings=None)` | threaded server: span, context, metrics, `grpc_request` and exception sanitizing for every arity (streams: message bytes summed, log when the stream ends); `settings` initialises metrics |
 | R-2 | `AsyncContextServerInterceptor(settings=None)` | `grpc.aio`: same for `async def` handlers; sync handlers wrapped as R-1 (they run in the migration thread pool) |
 | R-3 | `ContextClientInterceptor()` | outbound metadata on all four arities, **set** not appended: `traceparent`, `x-request-id` (kept if set), `x-correlation-id`, and `x-user-id`, `x-tenant-id`, `x-tenant-roles` (removed when there are none); `ClientPropagationInterceptor` sends the first group only, `ClientIdentityInterceptor` the second (OQ-7 resolved) |
-| H-1 | `create_platform_http_client(**kwargs) -> httpx.AsyncClient` | `create_platform_http_client(forward_identity=True, **kwargs)`: stamps identity, roles, ids and `traceparent` on every request, redirects and retries included; `forward_identity=False` sends only `traceparent`, `x-request-id` (OQ-6) |
+| R-4 | `RequireAuthServerInterceptor()` · `RequirePermissionServerInterceptor(action, resource, authorizer)` (+ `Async…`) | `UNAUTHENTICATED` `missing` / `ambiguous` / `blank` / `invalid` `<key>` or `invalid tenant roles`; `PERMISSION_DENIED forbidden`, `INTERNAL` without the message, `UNAUTHENTICATED` without a verified identity, `FAILED_PRECONDITION` without a bound context; `grpc.health.v1` exact-match exempt |
+| R-5 | `TimeoutServerInterceptor(seconds, max_concurrent=64)` · `AsyncTimeoutServerInterceptor` | unary and whole-stream limit (`DEADLINE_EXCEEDED`, `stream deadline exceeded`); sync handlers on a bounded pool (a full pool is `RESOURCE_EXHAUSTED`; an abandoned handler keeps its worker); a spent deadline never starts the handler; health RPCs never limited |
+| R-6 | `register_health(server)` · `register_known_methods(*services)` | `grpc.health.v1` servicer (threaded and aio); process-wide additive `grpc_method` allow-list |
+| R-7 | `ClientPropagationInterceptor()` · `ClientIdentityInterceptor()` | trace context + `x-request-id` (no identity, no baggage); identity only (`x-user-id`, `x-tenant-id`, `x-tenant-roles`, replaced) |
+| H-1 | `create_platform_http_client(**kwargs) -> httpx.AsyncClient` | `create_platform_http_client(forward_identity=True, **kwargs)`: stamps identity, roles, ids and `traceparent` on every request, retries included, and on redirect hops only while they stay on the first hop's origin (scheme, host, port: a request hook strips identity, `x-correlation-id` and baggage from a hop to another origin); `forward_identity=False` sends only `traceparent`, `x-request-id` (OQ-6) |
 | H-2 | `create_health_router(readiness_checks=None)` · `health_router` · `ReadinessCheck` | `/health`, `/live` → 200; `/ready` → 200 or 503 `{"status": "not_ready"}` |
 
 ### 5.4 Key behaviour specifications
@@ -951,7 +964,7 @@ Verified: 2,000 requests at concurrency 50 against uvicorn (normal, streaming, f
 | SEC-1 | Identity headers are trusted, not verified. The gateway must authenticate, strip client-supplied identity headers and **replace** them | same as gincommon |
 | SEC-2 | The service must be unreachable around the gateway (mesh mTLS / NetworkPolicy) | same |
 | SEC-3 | Repeated identity is rejected, never first-value-wins | met (OQ-2 resolved): ambiguous → identity absent, 401 on authenticated routes; HTTP and gRPC |
-| SEC-4 | Identity is forwarded downstream only to trusted internal services, via explicit helpers | **partly met**: `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` send no identity; the default still forwards it to any host (OQ-6) |
+| SEC-4 | Identity is forwarded downstream only to trusted internal services, via explicit helpers | **partly met**: `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` send no identity; the default still forwards it to any host it is pointed at (a cross-origin redirect hop is stripped; OQ-6) |
 | SEC-5 | Unverified identity never appears in verified log fields | met (`claimed_*` on HTTP; gRPC logs verified identity only) |
 | SEC-6 | gRPC health exemption by exact match | met: `RequireAuth` / `RequirePermission` server interceptors skip `Check` / `Watch` / `List` exactly (OQ-12 resolved) |
 | SEC-7 | Error responses never leak internals: no 5xx detail, no echoed rejected values, `instance` without query, `tenantId` only verified and never on a 401, a client `x-request-id` reflected as `traceId` only when it matches `[A-Za-z0-9._:-]{1,128}` | met; the RBAC 403 detail is the fixed sentence (OQ-8 resolved) |
@@ -1095,7 +1108,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 
 - SemVer over each subpackage's `__all__` ([VERSIONING.md](../../VERSIONING.md)); while `0.y.z`, a MINOR may break. `api-compat` (griffe) fails a release that may not break when the public API breaks.
 - `release_guard.py`: the package version equals the tag; `verify-changelog-entry.sh`: a dated `## [X.Y.Z]` section exists; `verify-release-tag.sh`: the tag is at the checked-out commit and reachable from `origin/main`.
-- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.13/3.14/3.15 matrix, validate-quality incl. gincommon parity and pip-audit, Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
+- `release.yml` = `ci.yml`'s gates at the tag (validate-test incl. lowest-deps and the 3.13/3.14/3.15 matrix, validate-quality incl. gincommon parity and pip-audit, validate-dependencies (OWASP Dependency-Check, CVSS 7), Trivy CRITICAL/HIGH/UNKNOWN, smoke, interop), then `push` (image, only when its content fingerprint matches the image Trivy and smoke judged, checked before and after the push) → `pypi-publish` → `publish`. The irreversible PyPI upload comes after the image push.
 
 ---
 
@@ -1107,14 +1120,14 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 
 | Package | Tests | Covers |
 |---|---|---|
-| `metrics` | 114 (8 files) | init and identity, recording rules, registry strictness and rules, compliance validator (findings once per metric, OpenMetrics normalisation), `metricslint` CLI and references, inventory, Tier 3 / shared constructors, `_created` filtering, route labels (Mounts, once per request, the pre-`iter_route_contexts` path), response size (body bytes only), gincommon parity |
+| `metrics` | 122 (9 files) | init and identity, recording rules, registry strictness and rules, compliance validator (findings once per metric, OpenMetrics normalisation), `metricslint` CLI and references, inventory, Tier 3 / shared constructors, `_created` filtering, route labels (Mounts, once per request, the pre-`iter_route_contexts` path), response size (body bytes only), gincommon parity |
 | `logging` | 40 (2 files) | Zap layouts (incl. no caller, non-JSON values), levels, sampling (bounded, never raising), `LOG_FILE`, caller / stacktrace, cached loggers following reconfiguration, sanitisation, audit entries in and outside a request |
 | `middleware` | 39 (4 files) | context middleware (ids, identity, correlation-id validation, client IP: trusted / untrusted / non-IP / IPv6 peers), tracing middleware on its own (client address, span status per class, escaped exception as `panic`), timeout (503, streaming, cancellation propagation, failure while cancelled) |
-| `telemetry` | 39 (2 files) | `TracingConfig.from_env` (true and false booleans), endpoint disabling, NaN ratio, provider install / swap / flush (timeout warning, consumer provider untouched) / shutdown, consumer provider kept, decorator follows the provider, helpers, baggage |
+| `telemetry` | 45 (3 files) | `TracingConfig.from_env` (true and false booleans), endpoint disabling, NaN ratio, provider install / swap / flush (timeout warning, consumer provider untouched) / shutdown, consumer provider kept, decorator follows the provider, helpers, baggage |
 | `exceptions` | 45 (3 files) | every handler, problem bodies, unclassified logging (types and frames only), legacy class attributes rejected |
-| `grpc` | 35 (3 files) | threaded and `grpc.aio` interceptors against real servers: context, metrics, spans, sanitizing (unary, server / client / bidirectional streaming), abort pass-through, a context that cannot abort, sync handlers on aio, unknown methods, deadline / cancel, baggage, identity validation, `-bin` metadata, `settings`, `finish()` robustness |
-| `auth`, `problem` | 29 · 38 (2 + 2 files) | header validation rules, dependencies, audit entry; problem model, field paths and trace-id vectors |
-| `context`, `rbac`, `config`, `propagation`, `health`, package | 9 · 6 · 5 · 5 · 3 · 2 | accessors and isolation; role dependencies; settings defaults; outbound headers; health router; `__version__` and `__all__` |
+| `grpc` | 96 (7 files) | auth / permission / timeout (bounded pool, abandoned-stream release, health exemption) / health / known-method / client interceptors and streaming observability (summed bytes, cancel, cross-context `finish`); threaded and `grpc.aio` interceptors against real servers: context, metrics, spans, sanitizing (unary, server / client / bidirectional streaming), abort pass-through, a context that cannot abort, sync handlers on aio, unknown methods, deadline / cancel, baggage, identity validation, `-bin` metadata, `settings`, `finish()` robustness |
+| `auth`, `problem` | 29 · 44 (2 + 3 files) | header validation rules, dependencies, audit entry; problem model, field paths and trace-id vectors |
+| `context`, `rbac`, `config`, `propagation`, `health`, package | 9 · 20 · 5 · 10 · 4 · 2 | accessors and isolation; role dependencies; settings defaults; outbound headers; health router; `__version__` and `__all__` |
 
 ### 14.2 Integration tests (`tests/integration/`, in-process)
 
@@ -1192,12 +1205,12 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 | OQ-3 | **No caps on `x-tenant-roles`.** gincommon caps the header at 4096 bytes and 64 roles (401 `Invalid tenant roles.`); here 500 roles in 2.4 KB were all kept | Library maintainers | **Resolved** 2026-10-16 — `parse_roles_strict` with gincommon's caps; repeated headers joined; over the caps the identity is absent (401 `Invalid tenant roles.`) |
 | OQ-4 | **`client_ip` trusts `X-Forwarded-For` / `X-Real-IP` from any client** (no trusted-proxy list, unlike Gin's `SetTrustedProxies`) | Library maintainers | **Resolved** 2026-10-16 — `trusted_proxies` / `TRUSTED_PROXIES` with Gin's algorithm; default: the socket peer (a behaviour change for services behind a proxy: set it) |
 | OQ-5 | **No protected stack.** gincommon's `ProtectedMiddlewares` rejects anonymous requests; here authentication is opt-in per route (`Depends(require_authenticated_user)`), and a route without it is anonymous (SECURITY.md). `require_authenticated_user` checks the user only; gincommon's `RequireAuth` also requires `x-tenant-id` | Platform team | Accepted (documented) |
-| OQ-6 | **Outbound HTTP always forwards identity**, to any host. gincommon split `PropagateHeaders` (trace + request id) from opt-in `PropagateIdentityHeaders` (SEC-4). Since 0.8.0 (`[Unreleased]`): `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` are the identity-free paths; the default is kept for compatibility. | Library maintainers | Mitigated — default unchanged |
+| OQ-6 | **Outbound HTTP always forwards identity**, to any host. gincommon split `PropagateHeaders` (trace + request id) from opt-in `PropagateIdentityHeaders` (SEC-4). Since 0.9.0: `create_platform_http_client(forward_identity=False)` and `ClientPropagationInterceptor` are the identity-free paths; the default is kept for compatibility. | Library maintainers | Mitigated — default unchanged |
 | OQ-7 | **gRPC client interceptor**: appends (not sets) metadata, so a caller's value is duplicated; forwards no roles; injects no `traceparent` (needs `instrument_grpc_client()`); unary-unary only | Library maintainers | **Resolved** 2026-12-13 — sets not appends, forwards roles, injects `traceparent`, covers all four arities, split into `ClientPropagationInterceptor` / `ClientIdentityInterceptor` |
 | OQ-8 | **RBAC 403 detail names the missing role(s)** (`Requires role 'admin'`); gincommon uses the fixed sentence `The identity is not allowed to perform this operation.` | Library maintainers | **Resolved** 2026-12-13 — the fixed sentence |
 | OQ-9 | **Metrics identity mismatch is silent.** A second initialisation with a different identity is ignored (first wins); gincommon raises `ErrIdentityMismatch`, and upgrades an `unknown` build version to a later real one | Library maintainers | **Resolved** 2026-12-13 — `MetricsIdentityMismatchError`; `unknown` upgrades |
 | OQ-10 | **No gRPC known-method allow-list** (gincommon `RegisterKnownMethods`); `grpc_method` is pattern-bounded only | Library maintainers | **Resolved** 2026-12-13 — `register_known_methods` |
-| OQ-11 | **gRPC streaming RPCs** get exception sanitizing only — no context, span or metrics (handlers bind context with `request_context_scope`) | Library maintainers | **Resolved** 2026-12-13 — streams are observed like unary RPCs (no sizes, no timeout) |
+| OQ-11 | **gRPC streaming RPCs** get exception sanitizing only — no context, span or metrics (handlers bind context with `request_context_scope`) | Library maintainers | **Resolved** 2026-12-13 — streams are observed like unary RPCs (message bytes summed into the size histograms; the timeout interceptor limits the whole stream) |
 | OQ-12 | **No gRPC auth / authz interceptors** (gincommon `RequireAuth`, `RequirePermission`, health exemption); handlers check identity themselves | Library maintainers | **Resolved** 2026-12-13 — `RequireAuth` / `RequirePermission` server interceptors, health exempt |
 | OQ-13 | **Example image budget 170 MB** (159 MB measured in CI) instead of gincommon's 150 MB, which budgets a Go binary; reaching 150 MB would mean deleting the bytecode (slower non-root startup) | Platform team | Decided 2026-10-16 (PR #25) — confirm |
 | OQ-14 | **Release `0.3.0`.** `[Unreleased]` held breaking changes; `pyproject.toml` was still `0.2.0` | Library maintainers | **Resolved** 2026-10-17 — `v0.3.0` tagged and released |
@@ -1207,7 +1220,7 @@ Two-stage `Dockerfile`, both bases digest-pinned (`ghcr.io/astral-sh/uv:0.13.14`
 | OQ-18 | **A raising readiness check** answers `/ready` with an unclassified 500 instead of 503 `not_ready` | Library maintainers | **Resolved** 2026-12-13 — `/ready` 503 `not_ready` |
 | OQ-19 | **No import-linter layer contract** (gincommon checks its package graph; pgcommon-py runs `arch-lint`); the graph in §3.2 is observed, with lazy-import cycles | Library maintainers | Deferred |
 | OQ-20 | **grpc.aio loses a sync streaming handler's mid-stream abort (upstream grpcio bug).** On a `grpc.aio` server, a sync (`def`) `unary_stream` / `stream_stream` handler that yields and then calls `context.abort(...)` leaves the client waiting forever in about one call in five: it receives the messages already yielded but never the status. Reproduced with a bare `grpc.aio.server` and **no** interceptor at the same rate as with `AsyncContextServerInterceptor` (60 calls each: grpcio 1.85.1 12 / 60, 1.84.0 11 / 60, 1.80.0 14 / 60 on CPython 3.14, macOS), so it is not caused by this library. Async (`async def`) streaming handlers, sync unary handlers and the threaded `grpc.server` are not affected. **Mitigation:** write streaming handlers on a `grpc.aio` server as `async def`, or serve sync handlers from a threaded `grpc.server`; clients should always set a deadline so a lost status ends as `DEADLINE_EXCEEDED`, not a hang. The interceptor's own part, never aborting a handler's abort a second time, is pinned by `test_sync_wrapper_never_aborts_twice`; there is no end-to-end test of this path because it would inherit the upstream flake (CONC-6). **Next:** report upstream with the reproduction, and re-run it on every grpcio bump | Library maintainers | Open (upstream) |
-| OQ-21 | **Remaining gincommon divergences of the `[Unreleased]` parity work.** Aligned since: stream timeout (`stream deadline exceeded`), summed stream message bytes, `x-correlation-id` only with identity, the mismatch error text. Deliberate and kept: (a) the gRPC unary timeout hard-aborts with `DEADLINE_EXCEEDED` (a sync handler keeps running on an abandoned thread, its late result discarded) where gincommon caps the context deadline — grpc-python has no per-call context to cap; (b) auth / authz logs carry `error_type`, never the message (OQ-16; invariant: no exception message in a log) and are always on; (c) an empty id is omitted rather than sent empty, and a roles header the caller did not verify is dropped even without a RequestContext (never forward unverified identity); (d) `register_known_methods` takes descriptors or names (grpc-python has no `GetServiceInfo`) and ignores malformed names; (e) `start_span` sets a fixed `operation failed` status and treats cancellation as not an error; (f) `RequirePermission` never runs for an anonymous or rejected identity (401 / `UNAUTHENTICATED`), where gincommon relies on the protected stack | Library maintainers | **Resolved** 2026-12-13 — aligned where grpc-python and the leak rules allow; the rest is deliberate |
+| OQ-21 | **Remaining gincommon divergences of the 0.9.0 parity work.** Aligned since: stream timeout (`stream deadline exceeded`), summed stream message bytes, `x-correlation-id` only with identity, the mismatch error text. Deliberate and kept: (a) the gRPC unary timeout hard-aborts with `DEADLINE_EXCEEDED` (a sync handler keeps running on its pool worker, its late result discarded; the pool is bounded, so a full one answers `RESOURCE_EXHAUSTED`) where gincommon caps the context deadline — grpc-python has no per-call context to cap; (b) auth / authz logs carry `error_type`, never the message (OQ-16; invariant: no exception message in a log) and are always on; (c) an empty id is omitted rather than sent empty, and a roles header the caller did not verify is dropped even without a RequestContext (never forward unverified identity); (d) `register_known_methods` takes descriptors or names (grpc-python has no `GetServiceInfo`) and ignores malformed names; (e) `start_span` sets a fixed `operation failed` status and treats cancellation as not an error; (f) `RequirePermission` never runs for an anonymous or rejected identity (401 / `UNAUTHENTICATED`), where gincommon relies on the protected stack | Library maintainers | **Resolved** 2026-12-13 — aligned where grpc-python and the leak rules allow; the rest is deliberate |
 
 ---
 

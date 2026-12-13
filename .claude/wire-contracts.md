@@ -13,7 +13,7 @@ fastapicommon owns **no database and no persisted state**. What it owns instead 
 | `traceparent` (+ `baggage` when `OTEL_PROPAGATOR_BAGGAGE`) | W3C | a new root trace |
 | `X-Forwarded-For`, `X-Real-IP` | believed only when the socket peer is in `TRUSTED_PROXIES`; XFF walked from the right to the first untrusted hop; all trusted → leftmost; invalid hop ends the walk; a non-IP peer is never trusted | the client IP is the peer |
 
-gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authenticated_user` turns a rejection into a 401 with gincommon's detail: `Ambiguous x-user-id header.`, `Ambiguous x-tenant-id header.`, `Invalid tenant roles.`, or `Missing or invalid authentication headers.`. gRPC (`RequireAuthServerInterceptor`): `UNAUTHENTICATED` `missing|ambiguous|blank|invalid <key>` / `invalid tenant roles`; `RequirePermissionServerInterceptor`: `UNAUTHENTICATED` without a verified identity, `PERMISSION_DENIED forbidden`, `INTERNAL internal server error`. The RBAC 403 detail is always `The identity is not allowed to perform this operation.`.
+gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authenticated_user` turns a rejection into a 401 with gincommon's detail: `Ambiguous x-user-id header.`, `Ambiguous x-tenant-id header.`, `Invalid tenant roles.`, or `Missing or invalid authentication headers.`. The role dependencies and `RequirePermission` answer the same 401 for a request with no verified `x-user-id` (even one carrying `x-tenant-roles`). gRPC (`RequireAuthServerInterceptor`): `UNAUTHENTICATED` `missing|ambiguous|blank|invalid <key>` / `invalid tenant roles`; `RequirePermissionServerInterceptor`: `UNAUTHENTICATED` without a verified identity, `PERMISSION_DENIED forbidden`, `INTERNAL internal server error`. The RBAC 403 detail is always `The identity is not allowed to perform this operation.`.
 
 ## Response Headers
 
@@ -23,7 +23,8 @@ gRPC `-bin` metadata (bytes) is never read as an id or identity. `require_authen
 
 | Client | Sends |
 |---|---|
-| `create_platform_http_client()` | `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` — to **any** host (internal services only, OQ-6) |
+| `create_platform_http_client()` | `traceparent` (+ baggage), `x-request-id`, `x-correlation-id`, `x-user-id`, `x-tenant-id`, `x-tenant-roles` — to **any** host, except that a redirect hop to another origin loses identity, `x-correlation-id` and baggage (internal services only, OQ-6) |
+| `create_platform_http_client(forward_identity=False)` | `traceparent` and `x-request-id` only: no identity, no baggage, no `x-correlation-id` (gincommon `PropagateHeaders`) |
 | `ClientPropagationInterceptor` / `ClientIdentityInterceptor` / `ContextClientInterceptor` (both) | metadata is set, never appended: `traceparent`, `x-request-id` (kept if set), `x-correlation-id`; identity `x-user-id`, `x-tenant-id`, `x-tenant-roles` replaced (no roles header without roles); all four arities (OQ-7 resolved) |
 
 ## RFC 9457 Problem Types
