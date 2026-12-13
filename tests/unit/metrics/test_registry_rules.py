@@ -238,3 +238,20 @@ def test_lookups_and_label_helpers() -> None:
     assert registry.allows(None, "unregistered_label", "anything")
     assert registry.label_pattern("service").startswith("^")
     assert registry.label_pattern("method") == ""
+
+
+def test_label_values_may_document_an_empty_value() -> None:
+    """Regression: gincommon v2.10.1 — ``label_values`` may list ``""`` for a label that is empty
+    on some series (``reason`` on a successful sealing call); other labels stay strict."""
+    registry = parse_registry(registry_bytes())
+    entry = registry.lookup("platform_sealing_operations_total")
+    assert entry is not None
+    assert "" in entry.label_values["reason"]
+    assert registry.allows(entry, "reason", "") is True
+    assert registry.allows(entry, "reason", "not-a-reason") is False
+    assert registry.allows(entry, "outcome", "") is False  # an unlisted empty value is reported
+
+    document = _document()
+    strict = _metric(document, "platform_sealing_operations_total")
+    strict["label_values"]["outcome"] = ["success", "no spaces allowed"]
+    assert "label_values outcome='no spaces allowed' is outside" in _problems(document)

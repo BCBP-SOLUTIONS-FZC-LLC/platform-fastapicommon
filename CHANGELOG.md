@@ -7,6 +7,24 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+> Tracks platform-gincommon **v2.10.2** (was v2.7.0 plus the v2.8.0 field-error work shipped in 0.8.0).
+
+### Added
+
+- **`fastapicommon.telemetry.start_span`** (gincommon v2.9.0 `StartSpan`): a context manager that runs a block in a new span with `kind` (`SpanKind`, re-exported), `links` (`SpanRef`s; an invalid one is ignored), string `attributes` and a tracer `scope` (default `platform-fastapicommon`), without importing OpenTelemetry. An exception leaving the block is recorded by **type only** (Go's `end(err)` also exports the message; this library never does) and re-raised.
+- **`SpanRef` / `span_ref_from_context`** (gincommon v2.9.0 `SpanRef`, `SpanRefFromContext`): the W3C hex trace and span ids of the current span, to carry in an event envelope and link back to from a consumer.
+- **`set_span_attribute(key, value)`** (gincommon v2.10.0 `SetSpanAttribute`): set a string attribute on the current span after `start_span`; a no-op without a recording span.
+- **`fastapicommon.metrics.push_metrics` / `PushConfig`** (gincommon v2.9.0 `PushMetrics`): push the registry `/metrics` serves to a Prometheus Pushgateway for short-lived jobs; empty URL is a no-op; a push replaces the whole group.
+
+### Changed
+
+- **Registry re-vendored from platform-gincommon v2.10.2**, byte for byte: the three `platform_sealing_*` entries (`approved` since v2.10.2; proposed in v2.10.0) and the `platform-sealing` `library` value, the `platform_dependency_request_seconds` help text naming the platform-sealing dependencies, and `""` in `platform_sealing_operations_total`'s `reason` values. Inventory regenerated; `GINCOMMON_REF` is `v2.10.2`.
+- **A registry entry may document an empty label value** (gincommon v2.10.1): the self-check exempts `""` from the label's global vocabulary (other values stay strict) and the inventory renders it as `""`; a successful `platform_sealing_operations_total{reason=""}` is not reported as outside the vocabulary.
+
+### Not ported
+
+- `problem.SwaggerDefinitions()` (v2.9.0) and the Gin validator field-name fix: FastAPI generates OpenAPI 3 itself and reports pydantic field names; there is no Swagger 2 and no build-order dependency here.
+
 ### Security
 
 - **Example image re-pinned** (`python:3.15-slim` digest) and `libssl3t64` / `openssl` / `openssl-provider-legacy` pinned to 3.5.10-1~deb13u1 for the OpenSSL fixes for CVE-2026-107494 and CVE-2026-124709 that Trivy flagged.

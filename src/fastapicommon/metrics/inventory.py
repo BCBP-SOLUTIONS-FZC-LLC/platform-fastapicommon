@@ -131,7 +131,7 @@ def _owner(m: MetricSpec) -> str:
 def _code_list(items: tuple[str, ...] | list[str]) -> str:
     if not items:
         return "-"
-    return "`" + "`, `".join(items) + "`"
+    return "`" + "`, `".join(item or '""' for item in items) + "`"
 
 
 def _cell(text: str) -> str:

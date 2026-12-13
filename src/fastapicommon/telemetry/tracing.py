@@ -36,7 +36,7 @@ import math
 import os
 import sys
 import threading
-from collections.abc import Iterator, Mapping, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -55,7 +55,17 @@ from opentelemetry.sdk.trace.sampling import (
     Sampler,
     TraceIdRatioBased,
 )
-from opentelemetry.trace import NonRecordingSpan, Span, Status, StatusCode, Tracer
+from opentelemetry.trace import (
+    Link,
+    NonRecordingSpan,
+    Span,
+    SpanContext,
+    SpanKind,
+    Status,
+    StatusCode,
+    TraceFlags,
+    Tracer,
+)
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from fastapicommon._errors import add_exception_event
@@ -66,6 +76,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
 UNKNOWN_SERVICE_NAME = "unknown_service"
+DEFAULT_SPAN_SCOPE = "platform-fastapicommon"
 DEFAULT_ENDPOINT = "localhost:4317"
 SHUTDOWN_TIMEOUT_MILLIS = 5000
 
@@ -446,6 +457,86 @@ def record_span_error(
     span = trace.get_current_span(context)
     add_exception_event(span, error)
     span.set_status(Status(StatusCode.ERROR, description))
+
+
+@dataclass(frozen=True)
+class SpanRef:
+    """A span identified across process boundaries by its W3C hex ids (for example in an event
+    envelope, so a consumer can link back to the producer; Go ``SpanRef``)."""
+
+    trace_id: str
+    span_id: str
+
+
+def span_ref_from_context(context: otel_context.Context | None = None) -> SpanRef | None:
+    """The ids of the current (or ``context``'s) span; ``None`` without a valid span (Go
+    ``SpanRefFromContext``)."""
+    span_context = trace.get_current_span(context).get_span_context()
+    if not span_context.is_valid:
+        return None
+    return SpanRef(
+        trace_id=trace.format_trace_id(span_context.trace_id),
+        span_id=trace.format_span_id(span_context.span_id),
+    )
+
+
+def _link_for(ref: SpanRef) -> Link | None:
+    """A link to ``ref``; ``None`` when its ids are not valid W3C hex ids (Go ``WithSpanLink``
+    ignores such a ref)."""
+    try:
+        trace_id = int(ref.trace_id, 16) if len(ref.trace_id) == 32 else 0
+        span_id = int(ref.span_id, 16) if len(ref.span_id) == 16 else 0
+    except ValueError:
+        return None
+    span_context = SpanContext(
+        trace_id=trace_id, span_id=span_id, is_remote=True, trace_flags=TraceFlags(0x01)
+    )
+    return Link(span_context) if span_context.is_valid else None
+
+
+@contextmanager
+def start_span(
+    name: str,
+    *,
+    scope: str = "",
+    kind: SpanKind = SpanKind.INTERNAL,
+    links: Sequence[SpanRef] = (),
+    attributes: Mapping[str, str] | None = None,
+    context: otel_context.Context | None = None,
+) -> Iterator[Span]:
+    """Run a block inside a new span on the installed provider (Go ``StartSpan``).
+
+    ``scope`` names the tracer (typically the service name; empty falls back to
+    ``platform-fastapicommon``). ``kind``, ``links`` (an invalid :class:`SpanRef` is ignored)
+    and string ``attributes`` cover consumer / producer / client spans without importing
+    OpenTelemetry. An exception leaving the block is recorded by **type only** and marks the
+    span failed (the message may carry secrets; unlike Go's ``end(err)``, which exports it),
+    then propagates. The span is the current one inside the block and ends when it exits.
+    """
+    resolved = [link for link in (_link_for(ref) for ref in links) if link is not None]
+    tracer = new_tracer(scope or DEFAULT_SPAN_SCOPE)
+    with tracer.start_as_current_span(
+        name,
+        context=context,
+        kind=kind,
+        links=resolved or None,
+        attributes=dict(attributes) if attributes else None,
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        try:
+            yield span
+        except BaseException as error:
+            add_exception_event(span, error)
+            span.set_status(Status(StatusCode.ERROR, "operation failed"))
+            raise
+
+
+def set_span_attribute(key: str, value: str, context: otel_context.Context | None = None) -> None:
+    """Set a string attribute on the current (or ``context``'s) span, for values known only
+    after :func:`start_span` such as an outcome (Go ``SetSpanAttribute``); a no-op without a
+    recording span, and safe after the span ended."""
+    trace.get_current_span(context).set_attribute(key, value)
 
 
 def inject_trace_context(

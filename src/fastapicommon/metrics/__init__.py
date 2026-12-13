@@ -23,6 +23,7 @@ from fastapicommon.metrics.platform import (
     platform_metrics_enabled,
     resolve_metrics_options,
 )
+from fastapicommon.metrics.push import PushConfig, push_metrics
 from fastapicommon.metrics.registry import ObservabilityRegistry, default_registry
 from fastapicommon.metrics.router import metrics_router
 
@@ -33,6 +34,7 @@ __all__ = [
     "ObservabilityRegistry",
     "PlatformMetrics",
     "PrometheusMiddleware",
+    "PushConfig",
     "default_registry",
     "http_method_label",
     "identity_labels",
@@ -49,6 +51,7 @@ __all__ = [
     "new_shared_histogram",
     "platform_metrics",
     "platform_metrics_enabled",
+    "push_metrics",
     "register_labeled",
     "resolve_metrics_options",
 ]

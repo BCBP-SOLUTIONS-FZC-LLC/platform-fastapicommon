@@ -88,7 +88,7 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 | Group | Symbols | Purpose |
 |---|---|---|
 | Tracing setup | `TracingConfig`, `ensure_tracing`, `init_tracing`, `init_tracing_from_env`, `flush_tracing`, `shutdown_tracing`, `setup_tracing` | `create_platform_app` does it; use these for gRPC-only services or apps built by hand |
-| Tracing outside handlers | `new_tracer(scope)`, `noop_tracer()`, `span_trace_id()`, `record_span_error(exc, description)`, `inject_trace_context(headers)`, `extract_trace_context(carrier)` | Child spans, trace ids for logs, propagation without a request |
+| Tracing outside handlers | `new_tracer(scope)`, `noop_tracer()`, `span_trace_id()`, `record_span_error(exc, description)`, `start_span(name, kind=, links=, attributes=)`, `span_ref_from_context()`, `set_span_attribute(key, value)`, `inject_trace_context(headers)`, `extract_trace_context(carrier)` | Child spans, trace ids for logs, propagation without a request |
 | Logging | `configure_logging(level=None, environment=None)`, `get_logger(name)` | gincommon's Zap layout; `LOG_LEVEL`, `LOG_SAMPLING`, `LOG_FILE` |
 | Outbound HTTP | `create_platform_http_client(**httpx_kwargs)` | `httpx.AsyncClient` stamping identity, ids and `traceparent` |
 
@@ -96,7 +96,7 @@ Fourteen subpackages and one CLI. Source of truth: the docstrings (`make docs-se
 
 | Symbol / command | Purpose |
 |---|---|
-| `PrometheusMiddleware`, `metrics_router`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
+| `PrometheusMiddleware`, `metrics_router`, `push_metrics(PushConfig(url, job, grouping))`, `init_metrics`, `init_metrics_from_settings`, `metrics_registry()`, `PlatformMetrics` | The library's own `platform_*` metrics and `/metrics` |
 | `new_shared_counter / gauge / histogram(name)` | Tier 1/2 metrics from their registry entry |
 | `new_counter / gauge / histogram(name, documentation, labelnames)` | Tier 3 (`<domain>_<service>_*`), validated at construction |
 | `register_labeled(collector)` | Identity labels on a third-party collector |

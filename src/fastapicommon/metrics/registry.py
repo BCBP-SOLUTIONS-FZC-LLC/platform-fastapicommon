@@ -516,7 +516,9 @@ def _entry_problems(registry: ObservabilityRegistry, m: MetricSpec) -> list[str]
                 continue
             spec = registry.labels.get(label)
             for value in m.label_values[label]:
-                if spec is not None and not spec.allows(value):
+                # "" documents that the label is empty on some series (a reason on success);
+                # Prometheus treats it as an absent label, so it is exempt from the vocabulary.
+                if value != "" and spec is not None and not spec.allows(value):
                     fail(f"label_values {label}={value!r} is outside the label vocabulary")
     elif m.tier == TIER_LEGACY:
         if m.status not in (STATUS_DEPRECATED, STATUS_REMOVED):

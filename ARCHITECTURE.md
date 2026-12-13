@@ -745,7 +745,7 @@ graph LR
     end
 
     subgraph ci["Enforcement"]
-        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.7.0)<br/>registry · rules · inventory identical"]
+        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.10.2)<br/>registry · rules · inventory identical"]
         lint["make metrics-lint<br/>metricslint registry · refs --deny-deprecated rules<br/>promtool check + test rules · inventory drift"]
         validate["metrics.compliance.validate(scrape) in service tests<br/>fastapicommon-metricslint check / refs"]
     end
