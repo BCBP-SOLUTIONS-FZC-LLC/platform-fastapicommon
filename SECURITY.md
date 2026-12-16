@@ -4,9 +4,10 @@
 
 | Version | Supported |
 |---------|-----------|
-| `0.9.x` (current) | Yes — security fixes released as patch versions |
-| `0.8.x` | No — upgrade to `0.9.x` (see `VERSIONING.md` § Recorded exceptions) |
-| `< 0.8.0` | No — upgrade to `0.9.x` (additive over `0.5.x`, `0.6.x` and `0.7.x`; from `0.3.x` / `0.4.x` needs Python ≥ 3.12, otherwise additive; from `< 0.3.0`, README *Upgrading to 0.3.0*) |
+| `0.10.x` (current) | Yes — security fixes released as patch versions |
+| `0.9.x` | No — upgrade to `0.10.x` (additive) |
+| `0.8.x` | No — upgrade to `0.10.x` (see `VERSIONING.md` § Recorded exceptions) |
+| `< 0.8.0` | No — upgrade to `0.10.x` (additive over `0.5.x`, `0.6.x` and `0.7.x`; from `0.3.x` / `0.4.x` needs Python ≥ 3.12, otherwise additive; from `< 0.3.0`, README *Upgrading to 0.3.0*) |
 
 While the package is `0.y.z`, only the latest MINOR line receives fixes. Once `1.0.0` ships, this follows platform-gincommon's policy: when a new major line ships, the previous major receives security fixes only for six months after the new major's release.
 

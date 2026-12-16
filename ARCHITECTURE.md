@@ -999,7 +999,7 @@ The CI gate is **≥ 90%** coverage (`coverage-gate.sh`, unit + integration); th
 
 ## Consumer conformance checklist
 
-Before a service ships on `0.9.x`, verify:
+Before a service ships on `0.10.x`, verify:
 
 **Identity and configuration**
 - [ ] `OBSERVABILITY_DOMAIN` is a registry domain; `APP_ENV` is one of `local|dev|test|staging|prod`.

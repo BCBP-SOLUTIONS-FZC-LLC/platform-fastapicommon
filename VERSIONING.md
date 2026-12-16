@@ -41,15 +41,16 @@ Import **`fastapicommon.<subpackage>`** only. Python cannot enforce this the way
 
 | Version | Status | PyPI | Supported until |
 |---------|--------|------|-----------------|
-| `0.9.x` | **Current** (from `v0.9.0`, 2026-12-13) | `platform-fastapicommon==0.9.0` | Active |
-| `0.8.x` | Superseded | `==0.8.0` | No further releases; upgrade to `0.9.x` (see § Recorded exceptions) |
-| `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.9.x` (additive) |
-| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.9.x` (additive) |
-| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.9.x` (additive) |
-| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.9.x` (Python ≥ 3.12; otherwise additive) |
-| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.9.x` (Python ≥ 3.12; otherwise additive) |
-| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.9.x` |
-| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.9.x` |
+| `0.10.x` | **Current** (from `v0.10.0`, 2026-12-17) | `platform-fastapicommon==0.10.0` | Active |
+| `0.9.x` | Superseded | `==0.9.0` | No further releases; upgrade to `0.10.x` (additive) |
+| `0.8.x` | Superseded | `==0.8.0` | No further releases; upgrade to `0.10.x` (see § Recorded exceptions) |
+| `0.7.x` | Superseded | `==0.7.0` | No further releases; upgrade to `0.10.x` (additive) |
+| `0.6.x` | Superseded | `==0.6.0` | No further releases; upgrade to `0.10.x` (additive) |
+| `0.5.x` | Superseded | `==0.5.0` | No further releases; upgrade to `0.10.x` (additive) |
+| `0.4.x` | Superseded | `==0.4.1` | No further releases; upgrade to `0.10.x` (Python ≥ 3.12; otherwise additive) |
+| `0.3.x` | Superseded | `==0.3.0` | No further releases; upgrade to `0.10.x` (Python ≥ 3.12; otherwise additive) |
+| `0.2.x` | Superseded | `==0.2.0` | No further releases; upgrade to `0.10.x` |
+| `0.1.x` | Superseded | `==0.1.1` | No further releases; upgrade to `0.10.x` |
 
 Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` ships, a new MAJOR line gives the previous major **security fixes only** for a period the platform team defines (typically 6 months).
 
@@ -58,14 +59,14 @@ Releases up to `v0.2.0` predate release signing and `SHA256SUMS`. When `1.0.0` s
 Pin in your service's `pyproject.toml` / requirements:
 
 ```bash
-pip install "platform-fastapicommon==0.9.0"          # or "platform-fastapicommon[grpc]==0.9.0"
-uv add "platform-fastapicommon[grpc]==0.9.0"
+pip install "platform-fastapicommon==0.10.0"         # or "platform-fastapicommon[grpc]==0.10.0"
+uv add "platform-fastapicommon[grpc]==0.10.0"
 ```
 
 | Pin style | Use when |
 |-----------|----------|
-| `==0.9.0` | Production; exact reproducibility (recommended while `0.y.z`) |
-| `~=0.9.0` | Production; accept PATCH updates on `0.9.x` |
+| `==0.10.0` | Production; exact reproducibility (recommended while `0.y.z`) |
+| `~=0.10.0` | Production; accept PATCH updates on `0.10.x` |
 | `>=0.8,<0.9` | The same, written as a range |
 | unpinned / `>=0.4` | Experiments only; never in production, especially pre-1.0 |
 
@@ -170,6 +171,7 @@ The files on PyPI are byte-identical to the release's wheel and sdist (`SHA256SU
 | `0.7.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` (adds the `commercial` registry domain and the `platform_audit_*` entries) |
 | `0.8.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.7.0` registry (unchanged); field-error `code` and strict binding track `v2.8.0` |
 | `0.9.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.10.2` (registry byte for byte; spans, push, gRPC and RBAC parity) |
+| `0.10.x` | `>=3.12` | 3.12, 3.13, 3.14, 3.15, plus every dependency at its floor (`validate-test.yml`) | platform-gincommon `v2.11.1` (registry byte for byte; adds the approved `platform_encryption_*` entries) |
 
 Consumer services must run a Python version this package's `requires-python` allows. Raising the floor changes `requires-python` and the CI matrix together, and is a MAJOR-level change after `1.0.0`.
 

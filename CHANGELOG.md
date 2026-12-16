@@ -7,6 +7,12 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
+> **Versioning:** this release is **0.10.0**, a MINOR: additive only (the registry re-vendored from platform-gincommon `v2.11.1`, plus an example-image security fix). Nothing changes for existing services; a service on `0.9.x` only changes the pin. `platform-encryption-py` needs this release (or later) to register its `platform_encryption_*` collectors.
+
+> Tracks platform-gincommon **v2.11.1** (was v2.10.2).
+
 ### Security
 
 - **Example image:** `login.defs` / `passwd` pinned to 1:4.17.5-0+deb13u1 (CVE-2026-150246, shadow-utils; the Trivy gate flagged it) and the `python:3.15-slim` digest re-pinned (`make pin-base-images`). The new base already carries the zlib, zstd, glibc and OpenSSL fixes, so those apt pins are dropped.
@@ -895,7 +901,8 @@ First release of `fastapicommon`.
   shared GitHub-hosted runner IP). All 5 places it's used across `ci.yml`/`release.yml`
   now retry once with the same action before failing the job.
 
-[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/BCBP-SOLUTIONS-FZC-LLC/platform-fastapicommon/compare/v0.6.0...v0.7.0
