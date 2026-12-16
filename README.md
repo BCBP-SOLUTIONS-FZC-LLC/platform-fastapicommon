@@ -213,7 +213,7 @@ Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.m
 | **Metrics** | `prometheus-client ≥ 0.20` | `REGISTRY` unless an isolated registry is passed; `_created` timestamp samples dropped (Go emits none) |
 | **Tracing** | OpenTelemetry `≥ 1.28` (tested 1.46), OTLP/gRPC exporter | One delegating global provider (inner SDK provider swapped); in-process fallback when the exporter cannot be created |
 | **Logging** | `structlog ≥ 24.1` through the stdlib root logger | Zap's JSON layout on stderr, console layout in dev / local; sampling off unless `LOG_SAMPLING=true` |
-| **Registry** | Vendored `registry.json` | 136 entries: 26 `approved`, 52 `proposed`, 1 `deprecated`, 57 `removed` (legacy names kept so the lint can name their replacement) |
+| **Registry** | Vendored `registry.json` | 139 entries: 29 `approved`, 52 `proposed`, 1 `deprecated`, 57 `removed` (legacy names kept so the lint can name their replacement) |
 
 ### Sibling platform libraries
 
