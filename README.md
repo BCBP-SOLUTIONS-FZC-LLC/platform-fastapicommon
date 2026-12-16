@@ -231,8 +231,8 @@ Computed from the imports; the full graph is in [ARCHITECTURE.md](ARCHITECTURE.m
 ### 1. Prerequisites
 
 ```bash
-pip install "platform-fastapicommon==0.9.0"          # or [grpc] for the gRPC interceptors
-# uv: uv add "platform-fastapicommon[grpc]==0.9.0"
+pip install "platform-fastapicommon==0.10.0"          # or [grpc] for the gRPC interceptors
+# uv: uv add "platform-fastapicommon[grpc]==0.10.0"
 ```
 
 Python 3.12+. Pin an exact version — never unpinned in production, especially while `0.y.z` ([VERSIONING.md](VERSIONING.md#consume-a-release)). The PyPI distribution name is `platform-fastapicommon`; the import name is `fastapicommon` (`fastapicommon` alone was rejected by PyPI as too similar to an unrelated package). Requests must arrive through the trusted API gateway, which authenticates the caller and injects `x-user-id` / `x-tenant-id` / `x-tenant-roles`; the service must not be reachable around the gateway.
@@ -732,7 +732,8 @@ SemVer over each subpackage's `__all__` ([VERSIONING.md](VERSIONING.md)); while 
 
 | Version | Status | `pip install` | Notes |
 |---|---|---|---|
-| **v0.9.0** | Current (2026-12-13) | `platform-fastapicommon==0.9.0` | platform-gincommon `v2.10.2` parity: `start_span` / `SpanRef` / `push_metrics`, gRPC auth / permission / timeout / health / known-method interceptors, streaming-RPC observability, `RequirePermission`, `forward_identity`, OpenAPI problem components; five recorded behaviour changes (`VERSIONING.md`; `docs/MigrationGuide.md` § Upgrading from 0.8.x) |
+| **v0.10.0** | Current (2026-12-17) | `platform-fastapicommon==0.10.0` | platform-gincommon `v2.11.1` registry: the three approved `platform_encryption_*` entries, the `platform-encryption` / `platform-encryption-py` `library` values and the OpenBao transit operations on `platform_dependency_request_seconds`; example image re-pinned (CVE-2026-150246); additive — from `0.9.x` only the pin changes |
+| v0.9.0 | Superseded | `platform-fastapicommon==0.9.0` | platform-gincommon `v2.10.2` parity: `start_span` / `SpanRef` / `push_metrics`, gRPC auth / permission / timeout / health / known-method interceptors, streaming-RPC observability, `RequirePermission`, `forward_identity`, OpenAPI problem components; five recorded behaviour changes (`VERSIONING.md`; `docs/MigrationGuide.md` § Upgrading from 0.8.x) |
 | v0.8.0 | Superseded | `platform-fastapicommon==0.8.0` | optional `code` on a field error (`FieldError.code`), `StrictModel` (refuses unknown body fields), as platform-gincommon `v2.8.0`; locked dependencies to latest (OpenTelemetry 1.45.3, httpx 0.29.0, grpcio 1.86.0); `uv` 0.13.10; additive — from `0.7.x` only the pin changes |
 | v0.7.0 | Superseded | `platform-fastapicommon==0.7.0` | `commercial` registry domain, 17 `platform_audit_*` entries, `platform_outbox_oldest_pending_age` deprecated (platform-gincommon `v2.7.0`); FastAPI 0.165.0; example image `python:3.15-slim`, `uv` 0.13.9; additive — from `0.6.x` only the pin changes |
 | v0.6.0 | Superseded | `==0.6.0` | `llm` registry domain (platform-gincommon `v2.4.0`); example image `zlib1g` / `apt` advisories; `uv` 0.13.7; additive — from `0.5.x` only the pin changes |
