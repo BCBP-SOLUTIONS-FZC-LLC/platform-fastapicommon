@@ -255,3 +255,23 @@ def test_label_values_may_document_an_empty_value() -> None:
     strict = _metric(document, "platform_sealing_operations_total")
     strict["label_values"]["outcome"] = ["success", "no spaces allowed"]
     assert "label_values outcome='no spaces allowed' is outside" in _problems(document)
+
+
+def test_platform_encryption_entries_are_approved() -> None:
+    """gincommon v2.11.1: the three ``platform_encryption_*`` entries are ratified, with the
+    vocabularies platform-encryption-py builds its collectors from."""
+    registry = parse_registry(registry_bytes())
+    operations = registry.lookup("platform_encryption_operations_total")
+    duration = registry.lookup("platform_encryption_duration_seconds")
+    failures = registry.lookup("platform_encryption_decrypt_failures_total")
+    assert operations is not None and duration is not None and failures is not None
+    for entry in (operations, duration, failures):
+        assert entry.status == "approved"
+        assert entry.owner == "platform-encryption"
+    assert registry.allows(operations, "reason", "")  # empty on success
+    assert registry.allows(operations, "reason", "tampered")
+    assert not registry.allows(operations, "reason", "not-a-reason")
+    assert set(failures.label_values["reason"]) <= set(operations.label_values["reason"])
+    assert duration.label_values["operation"] == operations.label_values["operation"]
+    assert registry.allows(None, "library", "platform-encryption")
+    assert registry.allows(None, "library", "platform-encryption-py")
