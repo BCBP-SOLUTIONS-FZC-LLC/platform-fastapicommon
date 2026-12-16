@@ -432,7 +432,7 @@ jobs:
     # interop.yml still checks out its own harness and the sibling repos at
     # main, by design. Bump together with release.yml (and with the other
     # libraries' pins).
-    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@93e348183692fc684c6fbe719679d79ac28e291a # main as of 2026-10-30 (platform-interop-tests#9: pair 4, frontend SDK ts-probe; checks out platform-reactcommon)
+    uses: BCBP-SOLUTIONS-FZC-LLC/platform-interop-tests/.github/workflows/interop.yml@615ae87bcf8e429ff797ec878b3a88007efe99cd # main as of 2026-12-17 (platform-interop-tests#15: pair 5, platform-encryption encryption-check and enc-metrics-check; checks out platform-encryption and platform-encryption-py)
     with:
       # This repo's own PR/branch ref; the other six default to their main branch (see
       # platform-interop-tests/README.md for why).
