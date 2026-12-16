@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Security
+
+- **Example image:** `login.defs` / `passwd` pinned to 1:4.17.5-0+deb13u1 (CVE-2026-150246, shadow-utils; the Trivy gate flagged it) and the `python:3.15-slim` digest re-pinned (`make pin-base-images`). The new base already carries the zlib, zstd, glibc and OpenSSL fixes, so those apt pins are dropped.
+
 ## [0.9.0] - 2026-12-13
 
 > **Versioning:** this release is **0.9.0**, a MINOR: additive features plus behavioural breaks recorded in `VERSIONING.md` (§ Recorded exceptions). The library now tracks platform-gincommon `v2.10.2` (0.8.0 tracked `v2.8.0`): the registry (sealing metrics), span helpers, `push_metrics`, gRPC auth / permission / timeout / health / known-method interceptors, streaming-RPC observability, `RequirePermission` and the OWASP Dependency-Check gate. **Services must act** on the five `### Changed (breaking)` items below: tests that build apps with different metrics identities pass `registry=`; clients that matched the RBAC 403 detail text, `/ready` on a raising check (now 503), or relied on the appended gRPC client metadata must adapt; gRPC dashboards gain stream series. The registry is byte-identical to `v2.10.2`'s; see `docs/MigrationGuide.md` § Upgrading from 0.8.x.

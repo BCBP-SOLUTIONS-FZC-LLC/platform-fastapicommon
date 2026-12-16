@@ -9,7 +9,7 @@
 # must be what CI tested, not whatever the floating tags point at on the day of the build.
 FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS builder
 
 # SOURCE_DATE_EPOCH (commit time) is injected by CI so the wheel's file timestamps, the
 # hash-based .pyc files pip compiles and BuildKit's layer timestamps are reproducible: the
@@ -33,7 +33,7 @@ RUN uv export --frozen --no-dev --extra grpc --extra examples --no-emit-project 
     && pip install --no-cache-dir --require-hashes --prefix=/install -r /tmp/requirements.txt \
     && pip install --no-cache-dir --no-deps --prefix=/install /tmp/dist/*.whl
 
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # First in this stage, so the commit time is part of every later layer's cache key and its
 # file times are reproducible (see the builder stage).
@@ -43,24 +43,13 @@ ARG SOURCE_DATE_EPOCH
 # build stays deterministic. Drop a line once the base digest is refreshed past it
 # (`make pin-base-images`; Trivy's gate flags any fixable one). apt's lists, logs and caches
 # are removed so they do not vary the image between builds.
-# CVE-2026-76844, CVE-2026-85091 (zlib): zlib1g 1:1.3.dfsg+really1.3.1-1+b1 ->
-# 1:1.3.dfsg+really1.3.1-1+deb13u1.
-# CVE-2026-124851 (zstd): libzstd1 1.5.7+dfsg-1 -> 1.5.7+dfsg-1+deb13u1.
-# CVE-2026-107494, CVE-2026-124709 (openssl): libssl3t64, openssl, openssl-provider-legacy
-# 3.5.9-1~deb13u1 -> 3.5.10-1~deb13u1.
-# CVE-2026-136270 (glibc): libc6, libc-bin 2.41-12+deb13u5 -> 2.41-12+deb13u6.
-# CVE-2026-135901 (shadow): login.defs, passwd 1:4.17.4-2 -> 1:4.17.4-2+deb13u1.
+# CVE-2026-135901, CVE-2026-150246 (shadow): login.defs, passwd 1:4.17.4-2 ->
+# 1:4.17.5-0+deb13u1. (The base digest now carries the zlib, zstd, glibc and openssl fixes
+# the earlier pins here applied.)
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
-        libzstd1=1.5.7+dfsg-1+deb13u1 \
-        login.defs=1:4.17.4-2+deb13u1 \
-        passwd=1:4.17.4-2+deb13u1 \
-        libc6=2.41-12+deb13u6 \
-        libc-bin=2.41-12+deb13u6 \
-        libssl3t64=3.5.10-1~deb13u1 \
-        openssl=3.5.10-1~deb13u1 \
-        openssl-provider-legacy=3.5.10-1~deb13u1 \
+        login.defs=1:4.17.5-0+deb13u1 \
+        passwd=1:4.17.5-0+deb13u1 \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log \
         /var/cache/ldconfig/aux-cache
 
