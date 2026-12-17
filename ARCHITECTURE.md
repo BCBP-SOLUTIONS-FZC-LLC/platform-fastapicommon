@@ -743,7 +743,7 @@ graph LR
     end
 
     subgraph vendored["Vendored here — byte-identical"]
-        reg["src/fastapicommon/metrics/registry.json<br/>139 entries: 29 approved · 52 proposed · 1 deprecated · 57 removed<br/>26 labels · 9 bucket presets"]
+        reg["src/fastapicommon/metrics/registry.json<br/>148 entries: 38 approved · 52 proposed · 1 deprecated · 57 removed<br/>30 labels · 11 bucket presets"]
         rules["docker/prometheus/rules/*"]
         inv["docs/observability/metric-registry.md (generated)"]
     end
@@ -755,7 +755,7 @@ graph LR
     end
 
     subgraph ci["Enforcement"]
-        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.11.1)<br/>registry · rules · inventory identical"]
+        parity["gincommon-parity.sh (CI, GINCOMMON_REF=v2.12.0)<br/>registry · rules · inventory identical"]
         lint["make metrics-lint<br/>metricslint registry · refs --deny-deprecated rules<br/>promtool check + test rules · inventory drift"]
         validate["metrics.compliance.validate(scrape) in service tests<br/>fastapicommon-metricslint check / refs"]
     end

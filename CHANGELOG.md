@@ -7,6 +7,10 @@ pre-1.0 caveat on what SemVer guarantees currently apply.
 
 ## [Unreleased]
 
+### Changed
+
+- **Registry re-vendored from platform-gincommon `v2.12.0`** (byte for byte; PRs #89, #90): the nine `approved` `platform_web_*` Tier 1 entries owned by `platform-reactcommon` (web vitals, browser HTTP client calls, streamed responses `platform_web_http_stream_duration_seconds` / `platform_web_http_stream_failures_total`, remote loads, errors), the labels `page_route`, `mfe`, `vital`, `rating`, the bucket presets `web_vitals` and `web_stream`, and `page_route` / `mfe` as `label` values of `platform_telemetry_label_overflow_total`. Additive; Python services have no use for them yet. `docs/observability/metric-registry.md` regenerated.
+
 ## [0.10.0] - 2026-12-17
 
 > **Versioning:** this release is **0.10.0**, a MINOR: additive only (the registry re-vendored from platform-gincommon `v2.11.1`, plus an example-image security fix). Nothing changes for existing services; a service on `0.9.x` only changes the pin. `platform-encryption-py` needs this release (or later) to register its `platform_encryption_*` collectors.
