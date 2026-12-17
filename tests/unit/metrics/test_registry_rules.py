@@ -275,3 +275,17 @@ def test_platform_encryption_entries_are_approved() -> None:
     assert duration.label_values["operation"] == operations.label_values["operation"]
     assert registry.allows(None, "library", "platform-encryption")
     assert registry.allows(None, "library", "platform-encryption-py")
+
+
+def test_platform_web_stream_entries_are_approved() -> None:
+    """gincommon v2.12.0: the stream entries of platform-reactcommon are ratified."""
+    registry = parse_registry(registry_bytes())
+    duration = registry.lookup("platform_web_http_stream_duration_seconds")
+    failures = registry.lookup("platform_web_http_stream_failures_total")
+    assert duration is not None and failures is not None
+    for entry in (duration, failures):
+        assert entry.status == "approved"
+        assert entry.owner == "platform-reactcommon"
+    assert tuple(duration.label_values["outcome"]) == ("success", "error")
+    assert registry.allows(failures, "reason", "idle_timeout")
+    assert not registry.allows(failures, "reason", "not-a-reason")
