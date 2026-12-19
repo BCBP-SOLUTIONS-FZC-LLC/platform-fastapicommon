@@ -91,7 +91,7 @@ jobs:
       # Pull requests only restore: a ~1 GB save per push would evict the uv and buildx caches
       # (10 GB repo cap), and a PR must not write the cache main and releases restore.
       - name: Save the NVD data
-        uses: actions/cache/save@2c8a9bd7457de244a408f35966fab2fb45fda9c8 # v6.0.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ always() && github.event_name != 'pull_request' && env.SCAN_POSSIBLE == 'true' }}
         with:
           path: ${{ runner.temp }}/dependency-check/data
